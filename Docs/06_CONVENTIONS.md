@@ -266,8 +266,21 @@ L'asset importé, lui, suit §5 (ex. `SM_Weapon_LaserPistol.fbx` → `Content/OV
 > d'import**, à supprimer une fois l'asset créé. Un `.fbx` qui reste dans `Content/` après import
 > n'a plus aucune fonction — il double le poids du dépôt (LFS) et pollue le Content Browser.
 >
-> *(Dette ouverte le 2026-08-21 : les 6 `.fbx` du Grunt sont encore là et sont **commités**.
-> À supprimer en même temps que ceux du Shooter et du Tank, une fois les trois importés.)*
+> ✅ **Dette soldée le 2026-08-21** : les **18** `.fbx` qui traînaient dans `Content/` (6 du Grunt,
+> 7 du Shooter, 5 du Tank) sont supprimés. **Contrôle fait avant la suppression, pas après** :
+> chaque fichier retiré a été vérifié présent dans `Art_Source/`, et les 16 assets importés ont été
+> confirmés **sur le disque** — pas via `is_dirty`, qui a déjà menti sur ce projet (`12_PIEGES §5.77`).
+> Relecture après coup : les 3 meshes rendent toujours leurs dimensions, leur Physics Asset et leurs
+> slots ; les animations pointent toujours sur `SKEL_Enemy_Humanoid`.
+>
+> ⚠️ **Conséquence assumée** : le bouton `Reimport` de ces assets pointe vers un fichier disparu.
+> Sans importance — `12_PIEGES §5.86` a établi que **`Reimport With New File` est de toute façon
+> le seul chemin fiable**, et il demande le fichier explicitement.
+>
+> **Le meilleur chemin, quand l'outillage le permet** : importer *directement depuis* `Art_Source`
+> (`SkeletalMeshTools.import_file`), sans jamais rien déposer dans `Content/`. C'est ce qui a été
+> fait pour `SK_Enemy_Tank`. La popup ne reste nécessaire que pour les **FBX d'animation seule**,
+> qu'aucun outil ne sait importer (`§5.52`).
 
 ### Réglages d'export FBX pour UE (Blender)
 
