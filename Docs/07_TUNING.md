@@ -715,12 +715,24 @@ ratio L/H **0.500** (fiche `§9.3` : 0.50). Même squelette, mêmes positions d'
 | `HeadHitboxHeight` | **316** | À CALIBRER | idem. Rappel `§13` : sur le Tank le headshot **n'est pas létal**, il vaut ×3 |
 
 **Point faible dorsal** (`WeakPointHitbox`, `SPEC_ENEMIES §4`/`§6`) — le cœur `OD_Amber_Heat` est
-modélisé, **mesuré sur le mesh** : centre local `(−41 · 0 · 278)`, rayon `14`.
-En jeu (×1.44) : **offset `(−59 · 0 · 400)` depuis l'origine du mesh, rayon `20`** — soit à `400 uu`
-du sol, dans le dos.
-⚠️ **Le socket `back` n'existe pas encore sur `SKEL_Enemy_Humanoid`** : il est à créer sur `spine_04`
-avant de brancher la hitbox. Sans lui, `WeakPointHitbox.SetCollisionEnabled(EnemyType == Tank)`
-activera une sphère posée à l'origine — le piège `12_PIEGES §6.23` par un autre chemin.
+modélisé et **mesuré sur le mesh** : centre `(−41 · 0 · 278)` en espace mesh, rayon englobant `15,8`.
+En jeu (×1.44) : à **`400 uu` du sol**, dans le dos, **rayon `22,8`**.
+
+✅ **Le socket `back` existe depuis le 2026-08-21**, posé sur **`spine_05`** à la position locale
+**`(0 · 4 · −41)`** — dérivée de la matrice de repos de l'os dans Blender, pas estimée.
+Il est porté par **`SK_Enemy_Tank`**, pas par le squelette : seul le Tank a un point faible, et le
+mettre sur `SKEL_Enemy_Humanoid` l'aurait donné aussi au Grunt et au Shooter.
+
+| Clé | Valeur | Statut |
+|---|---|---|
+| `WeakPointHitboxRadius` | **16** (local, ×1.44 → **23** en monde) | À CALIBRER — couvre le cœur, pas le dos entier |
+| Socket parent | `spine_05` | ✅ posé |
+
+⚠️ **Une vérification d'œil reste à faire** : ouvrir `SK_Enemy_Tank`, afficher les sockets, et
+confirmer que `back` tombe **sur l'octogone ambre**. La position est dérivée d'une mesure Blender et
+suppose que le FBX a préservé les axes d'os à l'import — c'est la seule hypothèse de la chaîne, et
+elle se tranche en un regard. Si le socket est ailleurs, c'est cette hypothèse qui est fausse, pas
+le chiffre.
 
 ### Projectile Shooter
 

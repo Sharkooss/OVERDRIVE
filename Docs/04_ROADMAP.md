@@ -1033,8 +1033,21 @@ Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué · `[
       Épaulières en trois couches, plastron clair, jupe blindée, poings de slam, bottes, genouillères,
       **cœur pulsant dorsal** (`OD_Amber_Heat`) = le point faible. Visière à **trois émissifs**.
       → Export FBX + les 3 clips `A_Tank_*` → `Art_Source/Tank/`. **Pas importé dans UE.**
-      → ⚠️ **Le socket `back` reste à créer** sur `SKEL_Enemy_Humanoid` avant de brancher
-      `WeakPointHitbox` (`07_TUNING §13`).
+      → ✅ **Importé dans UE le 2026-08-21**, par outil (`SkeletalMeshTools.import_file` depuis
+      `Art_Source/`, donc **aucun FBX de mesh déposé dans `Content/`**). Vérifié par mesure :
+      squelette `SKEL_Enemy_Humanoid` partagé, **un seul asset produit** (pas de squelette dupliqué),
+      bounds `94 × 180 × 360 uu` — identiques au relevé Blender, 34 os, 5 sections.
+      → **`MI_Enemy_Plate`** (`OD_Grey_Deep`) et **`MI_Enemy_Heat`** (`OD_Amber_Heat`, émissif **10**,
+      soit plus que la visière à 6 : le point faible doit gagner le regard) créés à partir de
+      `M_Toon_Enemy` ; les 5 slots sont assignés.
+      → **`PHYS_Enemy_Tank`** généré depuis le mesh : **19 corps, 18 contraintes, rayons tous
+      distincts** (43,4 · 23,7 · 49,0 · 12,2 · 17,7 · 36,4) — le témoin du J12bis, des rayons
+      identiques auraient signalé une échelle cassée.
+      → ✅ **Socket `back` posé** sur `spine_05` à `(0 · 4 · −41)`, porté par le mesh et non par le
+      squelette (seul le Tank a un point faible). ⚠️ **Reste à confirmer d'un regard** qu'il tombe
+      sur l'octogone ambre (`07_TUNING §13`).
+      → ⏳ Les **5 clips** attendent la popup de Louis — `12_PIEGES §5.52` : aucun outil n'importe
+      un FBX d'animation seule.
 - [x] **Locomotion propre au Shooter et au Tank** — 5 clips neufs, les 3 partagés ayant été écrits
       pour le Grunt : `A_Shooter_Idle` (canon en basse-prête, posture asymétrique au repos),
       `A_Shooter_StrafeL` / `_StrafeR` (le repositionnement latéral d'`Acquire`), `A_Tank_Idle`
