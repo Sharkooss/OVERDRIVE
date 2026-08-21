@@ -232,6 +232,12 @@ Dormant ─▶ Acquire ─▶ Telegraph ─▶ Fire ─▶ Recover ─┐
              │  └─ interruption si touché (§7)       │  (AttackCooldown)
              └──────────────────────────────────────┘
 ```
+**Clips disponibles depuis le 2026-08-21** (`Art_Source/Shooter/`, tous sur place, 30 fps) :
+`A_Shooter_Idle` (60 f) pour `Dormant` et `Acquire` · **`A_Shooter_StrafeL` / `_StrafeR`** (32 f) pour le
+repositionnement latéral d'`Acquire` · `A_Shooter_Telegraph` (24 f) · `_Fire` (10 f) · `_Recover` (18 f).
+Le canon reste en **position basse-prête** dans l'idle et le strafe : **braquer, c'est `Telegraph`** —
+s'il visait déjà pendant `Acquire`, le télégraphe ne voudrait plus rien dire.
+
 - `Acquire` : **ne se déplace pas** (repositionnement latéral court seulement si la LOS est perdue). Rotation limitée à
   `ShooterTurnRate` **[À CALIBRER]** : il ne peut pas suivre un joueur qui le contourne à 3000 uu/s. **C'est voulu.**
 - `Telegraph` : `Shooter_TelegraphTime` (`§13`) — laser de visée fin **à cœur foncé** (§2.1 : un trait purement lumineux
@@ -285,6 +291,13 @@ Dormant ─▶ Advance ─▶ SlamWindup ─▶ Slam ─┐   Advance : marche l
               ▲                            │   jamais de repath agressif
               └────────────────────────────┘   (AttackCooldown)
 ```
+**Clips disponibles depuis le 2026-08-21** (`Art_Source/Tank/`, tous sur place, 30 fps) :
+`A_Tank_Idle` (72 f — **2,4 s, le cycle le plus lent du jeu**) pour `Dormant` · **`A_Tank_Walk`** (48 f)
+pour `Advance` · `A_Tank_SlamWindup` (36 f) · `_Slam` (14 f) · `_Stagger` (24 f).
+**Il n'a pas de clip de course, et il n'en aura pas** (`SPEC_ART_DIRECTION §9.3` : *« ne court jamais »*).
+⚠️ **Sa marche implique 136 uu/s au sol contre `MoveSpeed 250`** — à réconcilier avant de brancher le
+blendspace, sinon les pieds patinent. Les trois leviers sont dans `07_TUNING §13`.
+
 - `SlamWindup` : `TankWindupTime` **[À CALIBRER]**, le plus long télégraphe du jeu — bras levés + décalque/anneau au sol
   marquant la zone d'impact **avant** le coup.
 - `Slam` : AoE au sol, `AttackDamage` + **−60 %** de vitesse (`§10`, ligne melee).

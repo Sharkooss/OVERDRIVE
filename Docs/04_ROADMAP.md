@@ -1013,7 +1013,8 @@ Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué · `[
       `§14` n'existe pas. C'est le point d'accroche, volontairement laissé nu (R2).
 - [ ] **Shooter et Tank** : ils partagent `SKEL_Enemy_Humanoid`, donc ils héritent de la réparation.
       Leurs 6 clips sont **déjà à l'échelle dans le `.blend`** mais **jamais exportés** — à faire au J13.
-      → ✅ **Les 3 clips du Shooter sont exportés** (2026-08-21, `Art_Source/Shooter/`). Restent les 3 du Tank.
+      → ✅ **Les 6 clips sont exportés** (2026-08-21) : `Art_Source/Shooter/` et `Art_Source/Tank/`.
+      **La dette du J12bis est soldée** — les 12 clips du `.blend` existent désormais tous en FBX.
 
 ### J13 — Grunt & Shooter
 - [x] **Mesh du Shooter** — `SK_Enemy_Shooter`, 1688 tris, `60,2 × 114,9 × 360 uu`, ratio L/H **0.319**
@@ -1022,6 +1023,22 @@ Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué · `[
       uniquement**. Export FBX + les 3 clips `A_Shooter_*` → `Art_Source/Shooter/`.
       → **Pas importé dans UE** : le réimport est manuel (`12_PIEGES §5.85`/`§5.86`) et R10 attend Louis.
       → Valeurs de silhouette dérivées dans `07_TUNING §13`, à poser dans `DA_Enemy_Shooter` au J13.
+- [x] **Mesh du Tank** — *travail d'art en avance, demandé par Louis.* `SK_Enemy_Tank`, 2200 tris,
+      `94 × 180 × 360 uu` natifs → **`135 × 259 × 518` en jeu** (`MeshScale 1.44`), ratio L/H **0.500**.
+      Épaulières en trois couches, plastron clair, jupe blindée, poings de slam, bottes, genouillères,
+      **cœur pulsant dorsal** (`OD_Amber_Heat`) = le point faible. Visière à **trois émissifs**.
+      → Export FBX + les 3 clips `A_Tank_*` → `Art_Source/Tank/`. **Pas importé dans UE.**
+      → ⚠️ **Le socket `back` reste à créer** sur `SKEL_Enemy_Humanoid` avant de brancher
+      `WeakPointHitbox` (`07_TUNING §13`).
+- [x] **Locomotion propre au Shooter et au Tank** — 5 clips neufs, les 3 partagés ayant été écrits
+      pour le Grunt : `A_Shooter_Idle` (canon en basse-prête, posture asymétrique au repos),
+      `A_Shooter_StrafeL` / `_StrafeR` (le repositionnement latéral d'`Acquire`), `A_Tank_Idle`
+      (72 f, le cycle le plus lent du jeu), `A_Tank_Walk` (foulée courte, roulis, poids).
+      → **Les deux archétypes ont désormais un clip par état de leur StateTree.** Le Tank n'a pas
+      de course, et n'en aura pas.
+      → Contrôlés : coudes et genoux dans le bon sens (`§5.48`), boucles fermées au bit,
+      contact au sol **exact sur les deux idles** et plus serré que `A_Enemy_Walk` sur la marche.
+      → ⚠️ **`A_Tank_Walk` implique 136 uu/s contre `MoveSpeed 250`** — arbitrage dans `07_TUNING §13`.
 - [ ] `BP_Enemy_Grunt` + FSM
 - [ ] `BP_Enemy_Shooter` + StateTree + `BP_EnemyProjectile`
 - [ ] `DA_Enemy_Grunt`, `DA_Enemy_Shooter`

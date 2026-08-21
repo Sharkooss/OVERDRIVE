@@ -622,7 +622,7 @@ La couleur ne fait que confirmer « ceci est hostile ».
 | **Silhouette** | Triangle pointe en bas : épaules larges, taille fine, jambes longues | **Asymétrique** : bras-canon massif à droite, corps maigre à gauche | **Rectangle** : épaules carrées, jambes courtes et écartées |
 | **Code de forme (visière)** | **Point rond**, centré | **Barre horizontale** large, façon fente | **Deux points** + barre — trois émissifs |
 | **Lecture instantanée** | « fin et rapide » | « déséquilibré » | « mur » |
-| **Répartition de valeur** | Navy dominant, plaques Ink | Navy dominant, **canon en Ink** (attire l'œil sur la menace) | **INVERSÉE : `OD_Grey_Deep` dominant, plaques Navy Ink** |
+| **Répartition de valeur** | Navy dominant, plaques Ink | Navy dominant, **canon en Ink** (attire l'œil sur la menace) | **BICOLORE : masse `OD_Navy_Deep`, grandes plaques `OD_Grey_Deep`** *(révisé, cf. encadré)* |
 | **Accent** | Liseré ambre fin sur le torse | Liseré ambre **sur le canon uniquement** (= d'où vient le tir) | Liseré ambre épais + **cœur pulsant** `OD_Amber_Heat` (point faible) |
 | **Anim** | Course rapide, penché en avant | Statique, pivote sur place, recule | Marche lourde, ne court jamais |
 
@@ -635,9 +635,23 @@ La couleur ne fait que confirmer « ceci est hostile ».
 > visé (`0.32`) est atteint à `0.319`, et c'est lui qui porte la lecture « maigre ».
 > Vaut aussi pour le `Tank` : son `1.44` reste une **échelle de composant**, pas un remodelage.
 
-**L'inversion de valeur du `Tank` est le levier le plus rentable** : il se lit comme **clair-gris**,
-les deux autres comme **sombres**. Deux catégories visuelles pour zéro coût de production.
-Combiné à la hauteur (260 vs 180 uu), il est identifiable à 4000 uu de distance.
+> ⚠️ **L'inversion de valeur du `Tank` est devenue une BICOLORATION.** Tranché avec Louis le
+> 2026-08-21, à la modélisation. La version d'origine — *« `OD_Grey_Deep` dominant »* — entrait en
+> conflit frontal avec deux règles de rang au moins égal : `SPEC_ENEMIES §2.1` (*« valeur foncée…
+> aucun panneau clair »*), `§9.1` ci-dessus (*« les ennemis sont des SILHOUETTES FONCÉES »*), et
+> surtout `PALETTE.md` — qui **prime sur les specs en matière de couleur** et réservait
+> `OD_Grey_Deep` aux ombres portées et aux éléments lointains. Un Tank clair sur une ville blanche
+> en plein jour, c'est l'ennemi le plus gros du jeu rendu le moins visible.
+>
+> **Ce qui est fait à la place** : masse `OD_Navy_Deep` (donc silhouette foncée, règle respectée),
+> **grandes plaques** `OD_Grey_Deep` — tranche des épaulières, plastron, cou-de-pied, genouillères.
+> Le bénéfice de la fiche est conservé : **le Tank est le seul des trois à être bicolore**, ce qui
+> se lit d'aussi loin qu'une inversion complète, sans sacrifier le détourage. `PALETTE.md` porte
+> désormais cet usage, avec son interdit : *« couvrir un ennemi entier »*.
+
+**Ce qui rend le `Tank` identifiable à 4000 uu** : la **hauteur** (`518` contre `360` en jeu), la
+**carrure** (ratio 0.50 contre 0.39 et 0.32) et la **bicoloration**. Trois signaux indépendants,
+dont deux tiennent en silhouette pure.
 
 ### 9.4 Boss
 
@@ -656,6 +670,12 @@ Le cœur est **toujours** la seule zone à émissif > 15 sur le boss : c'est le 
 - **Un seul `ABP_Enemy`**, un `BS_Enemy_Locomotion`, 3 `AM_` d'attaque.
 - Les variantes sont des **meshes skinnés différents sur le même squelette** + des `MI_` différents.
 - `Tank` = `Grunt` + volumes d'épaules/jambes remplacés + **`Component Scale = 1.44`** (`260 / 180`).
+  ✅ **Modélisé le 2026-08-21** (`Art_Source/Tank/SK_Enemy_Tank.fbx`, 2200 tris, `94 × 180 × 360 uu`
+  natifs → **`135 × 259 × 518` en jeu**). Kit dans le datablock texte **`od_tank`**.
+  Remplacés : épaulières, mains, pieds. Ajoutés : plastron, jupe blindée, col, genouillères,
+  **cœur pulsant dorsal**. Le `1.44` est **le seul** `MeshScale` non unitaire du projet, et il est
+  volontaire — c'est la hauteur qui distingue le Tank, et faire diverger les os était le mauvais
+  chemin (cf. l'encadré du §9.3 sur le Shooter).
 - `Shooter` = `Grunt` + bras droit remplacé par un canon. ✅ **Modélisé le 2026-08-21**
   (`Art_Source/Shooter/SK_Enemy_Shooter.fbx`, 1688 tris). Le kit se lit dans le datablock texte
   **`od_shooter`** du `.blend` : il reconstruit la variante depuis le Grunt en un appel à `build()`.

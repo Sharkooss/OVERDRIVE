@@ -574,7 +574,7 @@ détente sur des murs paie en style — pas en temps d'attente. Si la jauge ne m
 |---|---|---|---|
 | `MaxHealth` | 100 | 80 | 400 |
 | Headshot = kill | **oui** | oui | non (×3 dmg) |
-| `MoveSpeed` | 550 | 350 | 250 |
+| `MoveSpeed` | 550 | 350 | **150** |
 | `DetectionRange` | 3000 | 5000 | 3500 |
 | `AttackRange` | 200 (charge) | 4500 | 350 |
 | `AttackCooldown` | 1.5 s | 2.2 s | 2.5 s |
@@ -668,6 +668,59 @@ Les 6 clés `Silhouette` de son DataAsset découlent donc de celles du Grunt, sa
 > `DA_Enemy_Shooter` n'existe pas. Ce sont des **valeurs dérivées d'une mesure sur le `.blend`**,
 > pas des valeurs constatées en jeu — elles se vérifient au J13 comme celles du Grunt l'ont été
 > (poser, recompiler, relire sur un acteur du niveau, cf. `12_PIEGES §5.87`).
+
+### Cadence des cycles de marche — mesurée, à réconcilier avec `MoveSpeed`
+
+Un cycle de locomotion joué à une vitesse qui ne correspond pas à `MoveSpeed` fait **patiner les
+pieds**. Écart relevé le 2026-08-21, en mesurant l'écartement maximal des pieds sur chaque cycle :
+
+| Clip | Foulée (en jeu) | Vitesse implicite | `MoveSpeed` visé | Facteur de lecture |
+|---|---|---|---|---|
+| `A_Enemy_Run` | 186 uu | **466 uu/s** | 550 (Grunt) | **1.18** — quasi juste |
+| `A_Enemy_Walk` | 121 uu | **181 uu/s** | 550 (Grunt) | 3.03 — normal, c'est le bas d'un blendspace |
+| `A_Tank_Walk` | 109 uu *(×1.44)* | **136 uu/s** | **150** (Tank) | **1.10** ✅ |
+
+✅ **Tranché le 2026-08-21 : `MoveSpeed` du Tank passe de `250` à `150`.** Jouer sa marche lourde à
+`1.84×` aurait détruit exactement ce qu'elle transporte — le poids. Les deux autres leviers étaient
+d'allonger la foulée (mais des grands pas allègent) ou d'assumer le patinage (`1.84×` se voit).
+Baisser la vitesse sert **en plus** le fantasme du *péage* (`SPEC_ENEMIES §6` : *« il ne vous tue pas,
+il vous coûte du temps »*) : un Tank plus lent est plus facile à contourner et plus coûteux à affronter.
+Il reste `1.10×` de facteur de lecture, soit **moins que `A_Enemy_Run`** (`1.18×`), déjà validé en jeu.
+
+⚠️ **Conséquence à surveiller au playtest** : à `150 uu/s` le Tank met **3,5 s** à parcourir 518 uu,
+soit sa propre hauteur. S'il devient un décor inoffensif au lieu d'une menace, **remonter vers 200**
+et accepter `1.47×` — c'est le seul curseur, et il ne touche à aucun autre système.
+
+### Silhouette du Tank — mesurée sur le mesh, à poser dans `DA_Enemy_Tank`
+
+`SK_Enemy_Tank` existe depuis le **2026-08-21** : `94,0 × 180,0 × 360,0 uu` **natifs**, 2200 tris,
+ratio L/H **0.500** (fiche `§9.3` : 0.50). Même squelette, mêmes positions d'os que le Grunt
+(0 écart sur les 34 nœuds du FBX).
+
+> ⚠️ **Le Tank est le seul ennemi à `MeshScale ≠ 1`, et c'est volontaire.** Sa hauteur de fiche
+> (`260` contre `180`) est le signal qui le rend identifiable à 4000 uu ; la rendre par un
+> remodelage exigerait un squelette aux os étirés, donc une pose de référence divergente et un
+> Physics Asset propre — exactement ce que `12_PIEGES §5.85` et `§5.83` rendent coûteux.
+> **`MeshScale = 1.44` reste la solution de `SPEC_ART_DIRECTION §9.5`**, et toutes les clés
+> ci-dessous en découlent. ⚠️ Conséquence à ne pas oublier : `HeadHitbox` est **enfant du mesh**,
+> donc ses valeurs **locales** sont déjà multipliées par `1.44` — elles ne se redoublent pas.
+
+| Clé | Valeur | Statut | Pourquoi |
+|---|---|---|---|
+| `MeshScale` | **1.44** | À CALIBRER | `260 / 180` — en jeu : `135 × 259 × 518 uu` |
+| `MeshOffsetZ` | **−259** | À CALIBRER | `−CapsuleHalfHeight` : les pieds au bas de la capsule, comme le Grunt |
+| `CapsuleHalfHeight` | **259** | À CALIBRER | la capsule fait 518, elle couvre toute la silhouette |
+| `CapsuleRadius` | **95** | **À CALIBRER** | couvre le **torse, les hanches et les bottes** (≈178 de large en jeu). **Les épaulières (259) et les poings (250) débordent volontairement** : une capsule à 130 rendrait le Tank plus large que son corps visible et donnerait un mur invisible. Si les tirs semblent passer à travers ses épaules, **c'est ce chiffre qu'on monte** |
+| `HeadHitboxRadius` | **86** | À CALIBRER | valeur **locale** identique au Grunt : l'os `head` est le même. Effet en monde ×1.44 |
+| `HeadHitboxHeight` | **316** | À CALIBRER | idem. Rappel `§13` : sur le Tank le headshot **n'est pas létal**, il vaut ×3 |
+
+**Point faible dorsal** (`WeakPointHitbox`, `SPEC_ENEMIES §4`/`§6`) — le cœur `OD_Amber_Heat` est
+modélisé, **mesuré sur le mesh** : centre local `(−41 · 0 · 278)`, rayon `14`.
+En jeu (×1.44) : **offset `(−59 · 0 · 400)` depuis l'origine du mesh, rayon `20`** — soit à `400 uu`
+du sol, dans le dos.
+⚠️ **Le socket `back` n'existe pas encore sur `SKEL_Enemy_Humanoid`** : il est à créer sur `spine_04`
+avant de brancher la hitbox. Sans lui, `WeakPointHitbox.SetCollisionEnabled(EnemyType == Tank)`
+activera une sphère posée à l'origine — le piège `12_PIEGES §6.23` par un autre chemin.
 
 ### Projectile Shooter
 
@@ -1295,4 +1348,5 @@ Cf. `Docs/11_ARBITRAGES.md D1` pour la règle complète de portée des données.
 | 2026-08-21 | `HitStopMeleePriority` (§16) | — | **`20`** | **J11** : barème `SPEC_COMBAT §5.4` (`Headshot 10 · WallSlam 20 · Boss 30`). **FIXE**, pas un curseur | FIXE |
 | 2026-08-21 | `HitmarkerFadeInTime` (§16) | — | **`0.03`** | **J11 `D66`** : fondu d'entrée du hitmarker. Le fondu de sortie prend tout le reste du palier | À CALIBRER |
 | 2026-08-21 | `HeatBarFillSpeed` (§16) | — | **`9.0`** | **J11 `D66`** : vitesse d'`FInterpTo` du remplissage de la jauge de chaleur | À CALIBRER |
+| 2026-08-21 | `MoveSpeed` Tank (§13) | `250` | **`150`** | **J13-anim** : `A_Tank_Walk` implique **136 uu/s** au sol (foulée mesurée, 109 uu en jeu). À `250` il fallait lire le cycle à `1.84×`, ce qui détruit le poids de la marche. À `150` le facteur tombe à **`1.10×`**, moins que `A_Enemy_Run` (`1.18×`) déjà validé. Sert aussi le fantasme du péage. **Curseur unique si le Tank devient inoffensif : remonter vers 200** | À CALIBRER |
 | — | — | — | — | *(à remplir au prochain playtest)* | — |
