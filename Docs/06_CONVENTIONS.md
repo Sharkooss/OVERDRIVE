@@ -255,6 +255,20 @@ Art_Source/                    ← racine du projet, à côté de Content/
 
 L'asset importé, lui, suit §5 (ex. `SM_Weapon_LaserPistol.fbx` → `Content/OVERDRIVE/Player/Meshes/`).
 
+> ⚠️ **Exception opérationnelle : le FBX transite par `Content/` le temps de l'import.**
+> Le workflow d'import de Louis s'appuie sur la **détection automatique d'UE** — déposer un fichier
+> dans un sous-dossier de `Content/` fait apparaître une popup *« import these files? »*, qui
+> laisse choisir le squelette et les options. C'est ce qui explique les 6 `.fbx` présents dans
+> `Content/OVERDRIVE/Enemies/Grunt/` et `/Shared/` depuis le 2026-08-20.
+>
+> **La règle reste vraie, elle se lit juste en deux temps** : la **source de vérité** est dans
+> `Art_Source/` et n'en bouge jamais ; la copie déposée dans `Content/` est un **véhicule
+> d'import**, à supprimer une fois l'asset créé. Un `.fbx` qui reste dans `Content/` après import
+> n'a plus aucune fonction — il double le poids du dépôt (LFS) et pollue le Content Browser.
+>
+> *(Dette ouverte le 2026-08-21 : les 6 `.fbx` du Grunt sont encore là et sont **commités**.
+> À supprimer en même temps que ceux du Shooter et du Tank, une fois les trois importés.)*
+
 ### Réglages d'export FBX pour UE (Blender)
 
 > **Cette table fait foi.** `SPEC_ART_DIRECTION §6` doit s'y conformer — en cas de divergence,
