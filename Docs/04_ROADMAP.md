@@ -1021,8 +1021,13 @@ Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué · `[
       (fiche `SPEC_ART_DIRECTION §9.3` : 0.32). Bras droit remplacé par un canon en 7 pièces skinnées
       sur `upperarm_r`/`lowerarm_r`/`hand_r`, visière en **fente horizontale**, ambre **sur le canon
       uniquement**. Export FBX + les 3 clips `A_Shooter_*` → `Art_Source/Shooter/`.
-      → **Pas importé dans UE** : le réimport est manuel (`12_PIEGES §5.85`/`§5.86`) et R10 attend Louis.
       → Valeurs de silhouette dérivées dans `07_TUNING §13`, à poser dans `DA_Enemy_Shooter` au J13.
+      → ✅ **Importé dans UE le 2026-08-21** par Louis (`Enemies/Shooter/`), **vérifié par mesure** :
+      squelette = `SKEL_Enemy_Humanoid` **partagé** (mesh **et** les 6 clips), bounds
+      `60,2 × 114,9 × 360 uu` — identiques au relevé Blender au centième. 3 matériaux assignés
+      (`MI_Enemy_Panel` / `_Body` / `_Emissive`) et **les 7 assets sauvés sur le disque** : ils
+      n'existaient qu'en mémoire (`12_PIEGES §5.95`).
+      → ⏳ Restent : `BP_Enemy_Shooter`, `DA_Enemy_Shooter`, `PHYS` (celui du Grunt est réutilisable).
 - [x] **Mesh du Tank** — *travail d'art en avance, demandé par Louis.* `SK_Enemy_Tank`, 2200 tris,
       `94 × 180 × 360 uu` natifs → **`135 × 259 × 518` en jeu** (`MeshScale 1.44`), ratio L/H **0.500**.
       Épaulières en trois couches, plastron clair, jupe blindée, poings de slam, bottes, genouillères,
