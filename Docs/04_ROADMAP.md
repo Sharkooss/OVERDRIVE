@@ -1013,8 +1013,15 @@ Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué · `[
       `§14` n'existe pas. C'est le point d'accroche, volontairement laissé nu (R2).
 - [ ] **Shooter et Tank** : ils partagent `SKEL_Enemy_Humanoid`, donc ils héritent de la réparation.
       Leurs 6 clips sont **déjà à l'échelle dans le `.blend`** mais **jamais exportés** — à faire au J13.
+      → ✅ **Les 3 clips du Shooter sont exportés** (2026-08-21, `Art_Source/Shooter/`). Restent les 3 du Tank.
 
 ### J13 — Grunt & Shooter
+- [x] **Mesh du Shooter** — `SK_Enemy_Shooter`, 1688 tris, `60,2 × 114,9 × 360 uu`, ratio L/H **0.319**
+      (fiche `SPEC_ART_DIRECTION §9.3` : 0.32). Bras droit remplacé par un canon en 7 pièces skinnées
+      sur `upperarm_r`/`lowerarm_r`/`hand_r`, visière en **fente horizontale**, ambre **sur le canon
+      uniquement**. Export FBX + les 3 clips `A_Shooter_*` → `Art_Source/Shooter/`.
+      → **Pas importé dans UE** : le réimport est manuel (`12_PIEGES §5.85`/`§5.86`) et R10 attend Louis.
+      → Valeurs de silhouette dérivées dans `07_TUNING §13`, à poser dans `DA_Enemy_Shooter` au J13.
 - [ ] `BP_Enemy_Grunt` + FSM
 - [ ] `BP_Enemy_Shooter` + StateTree + `BP_EnemyProjectile`
 - [ ] `DA_Enemy_Grunt`, `DA_Enemy_Shooter`

@@ -649,6 +649,26 @@ Toutes ces valeurs : **À CALIBRER**. Elles vivent dans `DA_Enemy_*` (cf. `Docs/
 > au playtest. Si la fiche fait autorité, c'est le mesh qu'il faut re-modéliser, pas l'échelle
 > qu'il faut annuler — l'ennemi doit rester nettement plus grand que le joueur.
 
+### Silhouette du Shooter — mesurée sur le mesh, à poser dans `DA_Enemy_Shooter` (J13)
+
+`SK_Enemy_Shooter` existe depuis le **2026-08-21** : `60,2 × 114,9 × 360,0 uu`, 1688 tris,
+même squelette et **mêmes positions d'os** que le Grunt (vérifié : 0 écart sur les 34 nœuds du FBX).
+Les 6 clés `Silhouette` de son DataAsset découlent donc de celles du Grunt, sauf le rayon de capsule :
+
+| Clé | Valeur | Statut | Pourquoi |
+|---|---|---|---|
+| `MeshScale` | **1.0** | À CALIBRER | le mesh porte sa taille de jeu, comme le Grunt |
+| `MeshOffsetZ` | **−180** | À CALIBRER | identique — même hauteur, mêmes pieds à `z = 0.000` |
+| `CapsuleHalfHeight` | **180** | À CALIBRER | identique — le Shooter fait 360 uu lui aussi |
+| `CapsuleRadius` | **58** | **À CALIBRER** | le Grunt fait 140 de large et porte `70` ; le Shooter fait **115**. `58` couvre le corps et le gros du canon ; **la bouche du canon dépasse et n'est pas touchable**, ce qui est voulu — on tire sur le corps, pas sur l'arme. Si le Shooter devient frustrant à toucher à 3000 uu/s, **c'est ce chiffre qu'on monte**, jamais les dégâts |
+| `HeadHitboxRadius` | **86** | À CALIBRER | os `head` identique ; la tête du Shooter est même un peu plus étroite (±16,1 contre ±17,5) |
+| `HeadHitboxHeight` | **316** | À CALIBRER | idem — headshot = kill sur le Shooter aussi (`§13`) |
+
+> ⚠️ **Aucune de ces valeurs n'a été posée dans UE** : le mesh n'est pas encore importé et
+> `DA_Enemy_Shooter` n'existe pas. Ce sont des **valeurs dérivées d'une mesure sur le `.blend`**,
+> pas des valeurs constatées en jeu — elles se vérifient au J13 comme celles du Grunt l'ont été
+> (poser, recompiler, relire sur un acteur du niveau, cf. `12_PIEGES §5.87`).
+
 ### Projectile Shooter
 
 | Clé | Valeur | Statut |
