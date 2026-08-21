@@ -898,10 +898,121 @@ Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué · `[
 - [ ] **Reporté au J14** : `AM_Melee_Punch` + slot Upper Body, SFX de swing (aucun WAV de melee
       dans les 50 importés), VFX d'impact et son de wall slam.
 
-### J12 — Ennemi de base
-- [ ] `BPC_Health`, `BP_EnemyBase`, `PDA_EnemyData`
-- [ ] Mort, dissolve, notification de score
-- [ ] Système d'activation par distance (`BP_LevelManager` provisoire)
+### J12 — Ennemi de base  *(en cours le 2026-08-21, cf. `Docs/Journal/2026-08-21_J12_Mort_Ragdoll_Dissolve.md`)*
+- [x] `BPC_Health`, `BP_EnemyBase`, `PDA_EnemyData` — **faits en avance au J10**, rien à reprendre.
+- [x] **Mort : ragdoll puis dissolve** — `D67`, arbitrage de Louis qui **renverse `11_ARBITRAGES D5`**
+      (*« dissolve, jamais de ragdoll »*). Le corps part en ragdoll `Death_RagdollDuration` (1.5 s),
+      **hérite de sa vélocité**, puis se dissout en `Death_DissolveDuration` (0.5 s) et disparaît.
+      → **`M_Toon_Enemy`** créé (`Art/Materials/Master/`) : les 5 paramètres de `M_Weapon_Base` à
+      l'identique — pour que les overrides des 3 `MI_Enemy_*` survivent au reparentage, **vérifié
+      valeur par valeur avant/après** — plus `DissolveAmount`, `DissolveEdgeColor`,
+      `DissolveEdgeIntensity`, `DissolveEdgeSharpness`. Blend `Masked`, clip `0.3333`,
+      `bUsedWithSkeletalMesh`. `Mask = Noise + 1 − 2×D` : opaque à `D = 0`, disparu à `D = 1`.
+      → **`PHYS_Enemy_Grunt`** : `CreateFromMesh` n'a généré que **2 corps** (pelvis, spine_05) et
+      leurs capsules avaient un rayon de **0.5 uu** — inexploitables. Reconstruit à la main en
+      **11 corps sphériques** + 10 contraintes. **Une sphère n'a pas d'orientation** : c'est ce qui
+      évite de poser des capsules de travers faute de connaître l'axe local de chaque os.
+      → `Die` / `StartDissolve` / `UpdateDissolve` sur `BP_EnemyBase` ; `ApplyDamage` ne fait plus
+      `DestroyActor` mais appelle `Die`. **`BPC_Health`, `BPC_KnockbackReceiver` et `BPC_Melee` ne
+      sont pas touchés.**
+      → **`D70`** — un knockback reçu par un **mort** pousse le ragdoll (`AddImpulse` sur `pelvis`)
+      au lieu d'appeler `LaunchCharacter`, qui ne fait plus rien sur un CMC désactivé. Sinon un
+      melee qui achève un Grunt déjà blessé le ferait tomber sur place.
+      → **Deux bugs trouvés en relisant les PINS, pas le DSL** : `SetActorTickEnabled` avait perdu
+      son `true` (le dissolve ne serait **jamais** parti, `12_PIEGES §2.28`), et `GetVelocity`, nœud
+      **pur**, était réévalué *après* `StopMovementImmediately` donc à zéro — le ragdoll n'aurait
+      pas hérité du vol (`§5.63`). Le lecteur DSL affichait les deux comme corrects.
+      → **3 nœuds morts purgés**, dont un `SetAnimInstanceClass` en double qui traînait **depuis le
+      J11** : trouvé par un détecteur d'accessibilité corrigé (`12_PIEGES §2.2d`, neuf).
+- [x] **Notification de score** — `Die()` → `NotifyKillScore()` → `GS_Overdrive.AddKillScore(Points)`
+      (`TotalScore`, `KillCount`). **Écart assumé vs `05_ARCHITECTURE §4`** : appel direct plutôt
+      que `BPI_ScoreEvent`, parce qu'aucun outil ne crée une Blueprint Interface (`12_PIEGES §5.16`)
+      et que la respecter aurait reporté la fonctionnalité à un geste manuel. Le cast est **isolé
+      dans une fonction de 6 nœuds** : la bascule vers l'interface ne touchera qu'elle.
+      → Les bonus headshot / wall slam de `07_TUNING §14` attendent le **J18** : ils demandent une
+      comparaison d'enum que le DSL ne sait pas écrire, et le calcul de score est de toute façon
+      l'affaire de `BPC_ScoreManager`.
+- [x] **Système d'activation par distance** — `BP_LevelManager` (`Systems/Level/`), **posé dans le
+      sandbox**. `BeginPlay` : cache du pawn joueur + **un seul** `GetAllActorsOfClass` + timer à
+      `EnemyScan_Rate`. `ScanEnemies` : `DistSquared` sans racine, hystérésis, rejet arrière par
+      `Dot(PlayerVelocity, Enemy − Player) < 0`, budget `Enemy_MaxEngagedSimultaneous`.
+      → `BP_EnemyBase.SetEngaged(bool)` coupe le **tick du composant mesh** quand l'ennemi est
+      dormant : zéro évaluation d'animation. Effet réel et mesurable dès aujourd'hui.
+      → Les 4 clés vivent sur `BP_LevelManager` en `Instance Editable` ; défauts posés **sur le CDO
+      avant le placement** et **relus sur l'acteur posé** — `12_PIEGES §5.75` évité par construction.
+      → ⏳ **La LOS n'est pas implémentée** : sans ennemi qui attaque elle ne changerait rien
+      d'observable (piège `§6.24`). Elle vient au J13.
+- [x] **1ᵉʳ playtest — le ragdoll était CASSÉ ; réparé au J12bis, cf. plus bas.** *« le ragdoll déconne
+      complètement »*, *« les cadavres traversent les murs »*. L'éditeur de Physics Asset montre
+      **11 sphères concentriques** : mes colliders sont tous au même point, pas sur leurs os.
+      → **La faute est de méthode, pas d'outil** : j'ai posé 11 volumes à l'aveugle — aucun toolset
+      ne donne la transform d'un os — en présentant « la sphère n'a pas d'orientation » comme une
+      parade. Ça protégeait d'un mauvais **angle**, pas d'une mauvaise **position**. Construire
+      sans instrument, c'est-à-dire l'inverse de **R12**.
+      → **Interrupteur posé le jour même** : `Death_RagdollDuration = 0` **coupe la physique**
+      (un `Branch` dans `Die()`, pas juste une durée nulle) — le jeu est jouable, les ennemis
+      meurent et se dissolvent. Remonter la clé rallume le ragdoll, rien d'autre à toucher.
+      → **Mesuré** : le maillage est sain (`bounds Z 0→180`) ; `CreateFromMesh` rend 2 corps sur
+      34 os avec `rayon = 0.5050` pour `pelvis` **et** `spine_05` — la même valeur sur deux os
+      différents est un **plancher**, pas une mesure. Hypothèse (non confirmée) : la **pose de
+      référence** du squelette est inutilisable pour la physique.
+      → **La sonde a tué mon hypothèse** (`12_PIEGES §5.78`). Le rig est sain : le mesh s'affiche
+      debout dans l'éditeur de Physics Asset, qui dessine la pose de référence. Le vrai coupable est
+      **une échelle d'environ 100 sur les os**, héritée de l'objet Armature de Blender devenu l'os
+      racine — symptôme que le J10 avait relevé (*« 34 os, pas 33 »*) sans en tirer la conséquence.
+      Le mesh s'affiche juste car le skinning compense ; **la physique travaille en espace d'os**.
+      → **Le témoin qui tranche** : après `Create Body for All Bones`, les **34 corps** sortent
+      **tous** à `radius = length = 0.505`. La même valeur sur `head`, `hand_l` et `pelvis` n'est
+      pas une mesure, c'est un **plancher**. Facteur calculé sur la capsule englobante générée :
+      `0.787 + 2×0.505 = 1.797` unités d'os pour ~180 uu → **≈ 100**.
+- [x] **Ragdoll RÉPARÉ et VALIDÉ le 2026-08-21 (J12bis)** — *« c'est parfait, tout fonctionne
+      parfaitement au niveau du ragdoll, j'adore »*. `Death_RagdollDuration` remis à **1.5**.
+      → La dette d'échelle est **payée, plus contournée** : mesh ré-exporté à 360 uu natifs,
+      `Enemy_MeshScale` à `1`, plus aucune échelle sur les os. Détail : journal J12bis.
+      → **La cause écrite au J12 était fausse** (« échelle héritée de l'objet Armature ») :
+      l'Armature était à `scale = 1`. C'était un **réglage d'export FBX** (`12_PIEGES §5.80/§5.84`).
+- [x] **Physics Asset reconstruit et validé à l'œil par Louis** : *« ouais c'est parfait ! »*
+      → **21 corps, 20 contraintes**, `bUseCCD` sur tous. 13 os techniques retirés (`root`, la
+      racine Armature, les 7 `ik_*`, `clavicle_l/r`, `ball_l/r`), bras rebranchés sur `spine_05`.
+      Dimensions saisies **en unités d'os** : bassin `0.14` = 14 uu, cuisse `0.085` = 8.5 uu.
+      → **Les centres et rotations viennent de `Auto Orient to Bone`**, pas de moi : c'est
+      exactement ce que je ne savais pas calculer, et la seule chose que l'UI apportait.
+      La bonne répartition était là depuis le début — l'UI pour les transforms d'os, l'outil pour
+      le tri par nom, la mise à l'échelle et le contrôle chiffré.
+      → ⚠️ **Remplacé au J12bis.** Cet asset saisi en unités d'os a servi de contournement une
+      journée. Une fois l'échelle réparée, la **génération automatique remarche** (11 rayons
+      distincts au lieu du plancher `0.505`) : l'asset a été **régénéré** et a repris le nom
+      `PHYS_Enemy_Grunt`. La version en unités d'os a été **supprimée** le soir même.
+- [x] **Test manche en main** : dissolve **et** ragdoll validés par Louis le 2026-08-21
+      → *« le dissolve est nickel »*, puis *« tout fonctionne parfaitement au niveau du ragdoll »*
+
+#### J12bis — réparation d'échelle du Grunt  *(2026-08-21, cf. `Docs/Journal/2026-08-21_J12bis_Echelle_Grunt.md`)*
+
+- [x] **`SK_Enemy_Grunt` ré-exporté à 360 uu natifs**, plus aucune échelle sur les os
+      (`UnitScaleFactor = 1`, zéro nœud hors échelle). 7 FBX régénérés et vérifiés octet par octet
+      contre git : 102 courbes de translation exactement ×200, 201 courbes de rotation inchangées.
+- [x] **Réimporté** — mesh, squelette et 6 animations. ⚠️ En `Reimport With New File` uniquement :
+      `Reimport` relisait une source périmée **en sauvegardant quand même** (`12_PIEGES §5.86`).
+- [x] **`Enemy_MeshScale` 2 → 1**, `HeadHitbox` doublée (`43 → 86`, `Z 158 → 316`) pour que la
+      géométrie en monde soit **identique** — vérifié sur acteur : pieds `Z−180`, hitbox `Z+222`.
+      → **Dette R3 payée le soir même** : les 6 valeurs de silhouette sont sorties des littéraux
+      du graphe vers `PDA_EnemyData` (catégorie `Silhouette`), donc per-archétype. Vérifié par
+      mesure : `capsuleRadius = 71` sur le DataAsset -> l'acteur lit `71`.
+- [x] **`PHYS_Enemy_Grunt` régénéré** — 16 corps, 15 contraintes, limites angulaires par type
+      d'articulation (`07_TUNING §13`), valeurs en uu. L'ancien (21 corps, unités d'os) supprimé.
+- [x] **Impulse de mort** — `BP_EnemyBase.ApplyDeathImpulse`, `Death_ImpulseFromDamage = 900 uu/s`
+      dans la direction `−HitNormal`. Demandé par Louis, validé en jeu.
+- [x] **Notification de score par interface** — `BPI_ScoreEvent.NotifyScoreEvent(EventType, ScorePoints, Source)`
+      (`D68`), créée à la main par Louis (aucun outil ne fait une Blueprint Interface, `12_PIEGES §5.16`,
+      ni un paramètre typé enum, `§5.2` — revérifié ce jour, toujours vrai).
+      → `NotifyKillScore` lit `S_DamageInfo.Type` (`D69`) et route les 7 valeurs de `E_DamageType` :
+      `LaserHeadshot → Headshot`, `Melee → MeleeKill`, `WallSlam → WallSlamKill`, le reste → `Kill`.
+      → `GS_Overdrive` implémente l'événement et appelle `AddKillScore`.
+      → **Validé en jeu par Louis, les 4 types de kill produisent le bon libellé.**
+      → ⏳ `EventType` est transporté mais **pas encore consommé** : le multiplicateur de style de
+      `§14` n'existe pas. C'est le point d'accroche, volontairement laissé nu (R2).
+- [ ] **Shooter et Tank** : ils partagent `SKEL_Enemy_Humanoid`, donc ils héritent de la réparation.
+      Leurs 6 clips sont **déjà à l'échelle dans le `.blend`** mais **jamais exportés** — à faire au J13.
 
 ### J13 — Grunt & Shooter
 - [ ] `BP_Enemy_Grunt` + FSM

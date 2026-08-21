@@ -264,12 +264,40 @@ L'asset importé, lui, suit §5 (ex. `SM_Weapon_LaserPistol.fbx` → `Content/OV
 |---|---|
 | Orientation modèle | canon / avant vers **−Y**, up **+Z** → devient **+X / +Z** dans UE |
 | `axis_forward` / `axis_up` | `-Z` / `Y` |
-| `apply_unit_scale` | `True`, `global_scale` 1.0, `apply_scale_options` `FBX_SCALE_NONE` |
+| `apply_unit_scale` | `True`, `global_scale` 1.0 |
+| `apply_scale_options` | static mesh : `FBX_SCALE_NONE` · **skeletal / anim : `FBX_SCALE_ALL`** — ⚠️ encadré ci-dessous |
+| Unités du `.blend` | static mesh : `scale_length = 1.0` (1 unité = 1 m) · **skeletal : `scale_length = 0.01` (1 unité = 1 uu)** |
 | `bake_space_transform` | `False` |
 | `mesh_smooth_type` | `FACE` · `use_tspace` `True` · `use_triangles` `True` |
-| `object_types` | `{MESH, EMPTY}` — les empties `SOCKET_<Nom>` parentés au mesh deviennent des sockets UE `<Nom>` |
+| `object_types` | static mesh : `{MESH, EMPTY}` — les empties `SOCKET_<Nom>` parentés au mesh deviennent des sockets UE `<Nom>` · **skeletal : `{MESH, ARMATURE}`** · **clip d'anim : `{ARMATURE}` seule, un fichier par action** |
+| `add_leaf_bones` | `False` (skeletal / anim) — sinon UE voit des os fantômes en bout de chaîne |
+
+> ⚠️ **La règle qui explique les deux lignes ci-dessus, en une phrase :**
+> **UE 5.8 (Interchange) applique le `Lcl Scaling` des nœuds et IGNORE le `UnitScaleFactor`.**
+> Tout découle de là (`12_PIEGES §5.80` et `§5.84`) :
+>
+> - **Static mesh** → `FBX_SCALE_NONE`. Le facteur m→cm part sur le nœud de l'objet, UE l'applique
+>   et le cuit dans les vertices. Correct, et **c'est ce qui tourne depuis le J1 : ne pas y toucher.**
+> - **Skeletal** → `FBX_SCALE_NONE` est un piège. Le nœud de l'objet Armature **devient un os** et
+>   emporte `scale = 100` : le mesh s'affiche juste (le skinning compense) mais **toute la physique
+>   travaille en espace d'os** et voit le personnage 100× trop petit.
+> - **Skeletal** → `FBX_SCALE_ALL` seul ne suffit pas non plus : il déplace le facteur vers
+>   `UnitScaleFactor`, qu'UE ignore — le mesh arrive alors **100× trop petit**.
+>
+> **La seule combinaison juste pour un skeletal : les nombres du FBX sont déjà des uu.**
+> On y arrive en posant `scale_length = 0.01` dans le `.blend` (Blender affiche toujours des mètres,
+> mais stocke des centimètres) puis en exportant en `FBX_SCALE_ALL`. Le fichier obtenu porte
+> `UnitScaleFactor = 1`, **aucun** nœud à échelle non unitaire, et des translations d'os en uu
+> (`pelvis = 188`). Il s'importe juste quel que soit le réglage d'import.
+>
+> **Contrôle sans ouvrir ni Blender ni UE** : `python Art_Source/Tools/fbx_probe.py <fichier.fbx>`.
+> Un skeletal correct affiche `UnitScaleFactor = 1.0`, **zéro nœud à échelle non unitaire**, et des
+> translations d'os de l'ordre de la centaine. Si `pelvis` vaut `0.94`, le fichier est en mètres.
 
 **Unités** : 1 m Blender = 100 uu UE = 100 cm. Un asset de 0,288 m mesure donc 28,8 uu.
+**Un personnage se modélise à sa taille de jeu** — le Grunt fait 3,60 m dans Blender pour 360 uu
+en jeu, avec `RelativeScale3D = 1` sur son `SkeletalMeshComponent`. Une échelle de composant ≠ 1
+se cumule avec celle du squelette et casse la mise en place du ragdoll (`12_PIEGES §5.78`).
 
 ---
 

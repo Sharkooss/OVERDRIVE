@@ -589,11 +589,37 @@ Toutes ces valeurs : **À CALIBRER**. Elles vivent dans `DA_Enemy_*` (cf. `Docs/
 
 | Clé | Valeur | Unité | Statut | Note |
 |---|---|---|---|---|
-| `Enemy_MeshScale` | **2.0** | — | À CALIBRER | `RelativeScale3D` du `SkeletalMeshComponent`. **La `HeadHitbox` en hérite** : ses valeurs ci-dessous sont **locales**, leur effet en monde est ×2. ⚠️ La `HeadHitbox` doit porter `RelativeScale3D = 1` **posée explicitement** (`12_PIEGES §5.64`) |
+> 📍 **Ces 6 clés vivent dans `PDA_EnemyData`, catégorie `Silhouette`** — donc **per-archétype** :
+> le Shooter et le Tank auront leurs propres valeurs sans toucher au code.
+> `BP_EnemyBase.ApplyEnemyVisuals` les lit au Construction Script.
+> **Elles se règlent dans `DA_Enemy_Grunt`, comme tout le reste** (R3).
+>
+> Elles étaient des **littéraux en dur** dans le graphe jusqu'au 2026-08-21 — entorse à R3
+> corrigée le soir même, sur demande de Louis. **Prouvé par mesure**, pas par relecture :
+> `capsuleRadius` posé à `71` sur le DataAsset + recompilation → l'acteur du sandbox lit `71` ;
+> restauré à `70` → il lit `70`.
+>
+> ⚠️ **Un changement de DataAsset n'atteint pas seul les acteurs déjà posés** : le Construction
+> Script ne se relance qu'à la recompilation du Blueprint (ou à un déplacement de l'acteur).
+> C'est ce qui rend `§5.75` inopérant ici — au bon sens du terme : **une recompilation met les
+> 6 Grunts du sandbox à jour d'un coup**, sans les reposer.
+>
+> ⚠️ Les valeurs ci-dessous ont été **relevées dans le graphe** le 2026-08-21. Les précédentes
+> (`MeshScale 2.0`, `HeadHitboxRadius 22.5`, `HeadHitboxHeight 165`, `CapsuleHalfHeight 150`)
+> étaient **fausses depuis un moment** : la doc avait dérivé du code.
+
+| `Enemy_MeshScale` | **1.0** | — | **VALIDÉ** | `RelativeScale3D` du `SkeletalMeshComponent`. **`2.0 → 1.0` le 2026-08-21** : `SK_Enemy_Grunt` fait désormais 360 uu nativement (J12bis). ⚠️ La `HeadHitbox` est **enfant du mesh** et en hérite — mesuré, pas supposé. Elle doit porter `RelativeScale3D = 1` **posée explicitement** (`12_PIEGES §5.64`) |
+| `Enemy_MeshOffsetZ` | **−180** | uu | **VALIDÉ** | `RelativeLocation.Z` du mesh : pose les pieds au bas de la capsule |
 | `Enemy_CapsuleRadius` | **70** | uu | À CALIBRER | rayon de la capsule = **hitbox corps** |
-| `Enemy_CapsuleHalfHeight` | **150** | uu | À CALIBRER | la capsule **s'arrête au cou** (`Z 0 → 300`), elle ne couvre PAS la tête |
-| `Enemy_HeadHitboxRadius` | **22.5** | uu (local) | À CALIBRER | → **45 uu en monde**. C'est **le** curseur du headshot |
-| `Enemy_HeadHitboxHeight` | **165** | uu (local) | À CALIBRER | → centre à **330 uu au-dessus des pieds** |
+| `Enemy_CapsuleHalfHeight` | **180** | uu | À CALIBRER | la capsule fait **360 uu**, elle couvre donc toute la silhouette. *(La doc disait `150` et « s'arrête au cou » — le graphe dit `180` depuis toujours.)* |
+| `Enemy_HeadHitboxRadius` | **86** | uu | **VALIDÉ** | **`43 → 86` le 2026-08-21**, pour compenser exactement la perte du ×2 hérité. Effet en monde **inchangé : 86 uu**. C'est **le** curseur du headshot |
+| `Enemy_HeadHitboxHeight` | **316** | uu | **VALIDÉ** | **`158 → 316` le 2026-08-21**, même raison. Centre à **316 uu au-dessus des pieds**, inchangé en monde |
+
+> ✅ **Migration 360 uu terminée le 2026-08-21 (J12bis).** Mesh réimporté à 360 uu natifs,
+> `MeshScale` à `1`, `HeadHitbox` doublée pour compenser. **La géométrie en monde est identique
+> à celle du 2026-08-20** — vérifiée sur acteur : pieds à `Z−180`, sommet de hitbox à `Z+222`.
+> Taille, headshot et animations **validés en jeu par Louis**.
+> `PHYS_Enemy_Grunt` mis à ×200 (21 corps) et `Death_RagdollDuration` remis à **1.5**.
 
 > **Pourquoi la capsule s'arrête au cou.** Un trace ne rend que le premier bloquant, donc une sphère
 > centrée sur l'axe de la capsule n'est touchable que **là où elle déborde latéralement** :
@@ -641,7 +667,7 @@ de validation, pas le chiffre.
 
 | Clé | Valeur | Unité | Statut | Note |
 |---|---|---|---|---|
-| `EnemyScan_Rate` | 0.2 | s | À CALIBRER | scan de distance centralisé dans `BP_LevelManager` |
+| `EnemyScan_Rate` | 0.2 | s | À CALIBRER | scan de distance centralisé dans `BP_LevelManager`. **Les 4 clés de ce bloc vivent sur `BP_LevelManager`**, `Instance Editable` catégorie `Tuning` (2ᵉ voie de **R3**) — il n'y a pas de `PDA_LevelData` avant le J15. Défauts posés **sur le CDO avant tout placement**, et relus **sur l'acteur posé** dans le sandbox : `12_PIEGES §5.75` évité par construction |
 | `EnemyScan_Hysteresis` | 400 | uu | À CALIBRER | marge ajoutée au seuil de désactivation pour éviter le clignotement actif/inactif en bordure |
 | `MaxLOSTracesPerScan` | 6 | — | À CALIBRER | budget de traces de ligne de vue par passe de scan, réparti en round-robin |
 | `DeactivateBehindDistance` | 6000 | uu | À CALIBRER | au-delà et **derrière** le joueur, l'ennemi est désactivé (`BP_EnemyActivationVolume`) |
@@ -651,8 +677,37 @@ de validation, pas le chiffre.
 | `Shooter_TelegraphTime` | 0.5 | s | À CALIBRER | pré-tir visible |
 | `Shooter_TurnRate` | 180 | °/s | À CALIBRER | vitesse de rotation vers le joueur — assez lente pour qu'un strafe rapide la prenne à défaut |
 | `Tank_WindupTime` | 0.8 | s | À CALIBRER | télégraphe de l'attaque lourde, le plus long des 3 archétypes |
-| `HitFlash_Duration` | 0.08 | s | À CALIBRER | flash blanc sur `M_Toon_Enemy` à l'encaissement (distinct du dissolve) |
-| `Death_DissolveDuration` | 0.5 | s | À CALIBRER | **seul délai de mort** — remplace l'ex-`Corpse_LifeSpan` (`11_ARBITRAGES D24`) |
+| `HitFlash_Duration` | 0.08 | s | **INACTIVE** | flash blanc à l'encaissement. `M_Toon_Enemy` existe depuis le J12 mais **n'expose pas** `HitFlash` : une clé qui ne pilote rien est le piège `12_PIEGES §6.24`, le paramètre se posera avec le code qui l'anime (J14) |
+| `Death_RagdollDuration` | **1.5** | s | **VALIDÉ** | **`D67`** — durée du ragdoll avant le dissolve. **Rallumée le 2026-08-21 (J12bis)** après réparation de l'échelle. **`0` coupe toute simulation physique** dans `Die()` : ce n'est pas une durée nulle, c'est un `Branch` — aucun `SetSimulatePhysics`, aucun changement de profil de collision, le dissolve enchaîne directement. C'est la sortie de secours de `D67`, et elle a servi le jour même de son écriture (cf. l'encadré) |
+| `Death_DissolveDuration` | 0.5 | s | À CALIBRER | durée du fondu de disparition, **après** le ragdoll. Mort totale = `Death_RagdollDuration + Death_DissolveDuration` = **2.0 s** |
+| `Death_ImpulseFromDamage` | **900** | uu/s | **VALIDÉ** | Vitesse ajoutée au cadavre **au moment de la mort**, dans la direction du tir (`-HitNormal` de `S_DamageInfo`). Posée le 2026-08-21 sur demande de Louis : *« un petit impulse pour qu'il parte un peu en arrière quand on le tue au pistolet laser »*, montée de 400 à **900** au playtest suivant (*« tu peux en rajouter un peu plus »*). **C'est une vitesse, pas une impulsion au sens physique** — elle ne dépend pas de la masse, donc elle est prévisible. `0` la désactive. Consommée par `BP_EnemyBase.ApplyDeathImpulse`, appelée par `Die()` sous la même garde `Death_RagdollDuration > 0`. **Pas de test du type de dégât : l'effet se sélectionne tout seul** — sur un kill melee, `DeathVelocity` vaut déjà plusieurs milliers d'uu/s et 400 est négligeable ; sur un kill laser, `DeathVelocity ≈ 0` et 400 domine. |
+
+#### Limites angulaires du ragdoll — `PHYS_Enemy_Grunt` (J12bis)
+
+Posées le 2026-08-21 après le premier essai : le corps s'effondrait **d'un bloc en tas de membres**.
+Deux causes mesurées — les 18 contraintes étaient à `Limited/45°` **sur les trois axes** (45° de flexion
+latérale et de torsion sur un coude, c'est ce qui rend les membres difformes), et **les 2 épaules
+`upperarm_l/r ← spine_05` étaient en `Free`**, sans aucune limite : ce sont celles rebranchées au J12
+après retrait des clavicules, elles n'en avaient jamais reçu.
+
+| Articulation | Swing 1 | Swing 2 | Twist | Statut |
+|---|---|---|---|---|
+| `spine_01..05` | 10° | 10° | 8° | À CALIBRER |
+| `neck_01`, `neck_02` | 15° | 15° | 10° | À CALIBRER |
+| `head` | 12° | 12° | 8° | À CALIBRER |
+| `upperarm_*` (épaule) | 50° | 50° | 20° | À CALIBRER |
+| `lowerarm_*` (coude) | 25° | 25° | 8° | À CALIBRER |
+| `hand_*` (poignet) | 15° | 15° | 10° | À CALIBRER |
+| `thigh_*` (hanche) | 40° | 40° | 15° | À CALIBRER |
+| `calf_*` (genou) | 25° | 25° | 8° | À CALIBRER |
+| `foot_*` (cheville) | 15° | 15° | 10° | À CALIBRER |
+
+> **Le sens des curseurs.** Le Grunt est un robot en plaques rigides : des limites **serrées** sont
+> plus justes qu'un ragdoll humain. Si c'est encore trop mou, baisser d'abord **`spine` et l'épaule** ;
+> si c'est trop raide et qu'il tombe comme une planche, monter **`coude` et `genou`**.
+> Toutes les contraintes sont en `Limited` sur les trois axes — **aucune en `Free`, aucune en `Locked`** :
+> verrouiller un axe demanderait de connaître l'orientation du repère de chaque contrainte, qui n'est
+> pas exposée par l'outillage. C'est un premier réglage à juger en jeu, pas une vérité anatomique.
 | `Placement_MinReactionTime` | 0.6 | s | À CALIBRER | temps de réaction mini garanti au joueur (règle de LD) |
 
 ### Knockback reçu & wall slam (côté ennemi — `BPC_KnockbackReceiver`)
@@ -664,6 +719,54 @@ de validation, pas le chiffre.
 | `WallSlam_MaxNormalZ` | 0.4 | — | À CALIBRER | `abs(Hit.Normal.Z)` au-dessus de cette valeur = sol ou plafond → aucun dégât de slam |
 
 Les dégâts eux-mêmes restent en §12 (`WallSlam_Damage`, `WallSlam_DamagePerSpeed`, `WallSlam_MinImpactSpeed`).
+
+> ✅ **LE RAGDOLL EST RALLUMÉ** (`Death_RagdollDuration = 1.5`) depuis le **2026-08-21 (J12bis)** —
+> la dette d'échelle de `12_PIEGES §5.78` est **payée**, plus contournée.
+>
+> Ce qui a été fait : les 7 FBX de `Art_Source/Grunt/` régénérés (le mesh fait **360 uu** nativement,
+> `UnitScaleFactor = 1`, aucune échelle sur les os), réimportés en `Reimport With New File`
+> (`§5.86`), `Enemy_MeshScale` passé à **1** et `HeadHitbox` doublée pour compenser,
+> `PHYS_Enemy_Grunt` mis à l'échelle **×200** sur ses 21 corps — `pelvis r 0.14 → 28`,
+> `head 0.10 → 20`, `thigh 0.085 → 17`, 20 contraintes intactes.
+> **La cause n'était pas celle écrite ci-dessous** mais un réglage d'export (`§5.80` / `§5.84`).
+> Détail complet : `Docs/Journal/2026-08-21_J12bis_Echelle_Grunt.md`.
+>
+> ⚠️ **Toute valeur de physique de cet ennemi se saisit désormais en uu**, plus en unités d'os.
+>
+> Le diagnostic du J12, conservé parce qu'il reste la meilleure description du symptôme :
+>
+> | Mesure | Chiffre | Lecture |
+> |---|---|---|
+> | Génération des corps | `radius = length = 0.505` sur **les 34 os** | valeur **plancher** : le moteur ne mesure rien en espace d'os |
+> | Position du bassin à la mort | `189.65 → 3.40` en 0.15 s | une chute libre ferait **11 uu**. C'est une **translation rigide** |
+> | Écart bassin–tête pendant la chute | `135.58` (debout : `135.53`) | la **pose est intacte** : tout le rig descend d'un bloc |
+>
+> Le bassin atterrit **à l'origine du mesh**, c'est-à-dire aux pieds : le cadavre reste **debout,
+> enterré jusqu'à la taille**. Deux échelles non unitaires se cumulent — les os (~100, hérité de
+> l'Armature Blender) et le composant (`Enemy_MeshScale = 2`) — et la mise en place des corps par
+> le moteur se trompe d'un facteur d'échelle. **Aucun réglage Blueprint ne corrige ça** : le calcul
+> est interne au moteur.
+>
+> **Ce qui a quand même été gagné** : `SetPhysicsTransformUpdateMode(ComponentTransformIsKinematic)`
+> a supprimé l'enfoncement continu — le cadavre passait de `−53 et descendait` à `2.2 et stable`.
+> Le nœud reste dans `Die()`, sous la garde `Death_RagdollDuration > 0` : il resservira tel quel.
+>
+> ~~**`PHYS_Enemy_Grunt` reste valide et saisi en unités d'os**~~ (bassin `0.14` = 14 uu, 21 corps,
+> 20 contraintes, `bUseCCD`) — ❌ **périmé le lendemain (J12bis).** Il n'a **pas** resservi : mettre
+> ses corps à l'échelle ×200 ne met pas à l'échelle les **repères** de ses contraintes, et le
+> cadavre se repliait sur un point. Une fois le squelette réparé, la génération automatique
+> remarche : l'asset a été **régénéré** sous le nom `PHYS_Enemy_Grunt` (16 corps, valeurs en uu),
+> et la version en unités d'os a été **supprimée**.
+>
+> **Pour rallumer** : réparer le squelette (voir le journal du J12), puis remettre la clé à `1.5`.
+> **Rien d'autre n'est à toucher** — `Die()` porte un `Branch`, à `0` aucune ligne de physique ne
+> s'exécute.
+
+> **`D67` — les deux clés `Death_*` vivent elles aussi dans `PDA_EnemyData`**, pour la même raison
+> que les 6 clés de knockback ci-dessous : un acteur déjà posé fige les défauts de ses composants
+> (`12_PIEGES §5.75`), et `10_DEFINITION_OF_DONE §5` exige que les stats d'un ennemi soient dans son
+> `DA_Enemy_*`. Bénéfice direct : **le Tank pourra rester au sol plus longtemps que le Grunt** sans
+> une ligne de code. Posées le 2026-08-21 sur `DA_Enemy_Grunt` : `1.5` et `0.5`, relues sur l'asset.
 
 > ⚠️ **`D62` — ces 6 clés vivent dans `PDA_EnemyData`, PAS sur `BPC_KnockbackReceiver`.**
 > `Knockback_AirDrag` · `Knockback_MinImpulse` · `Knockback_MaxFlightTime` ·
@@ -1150,6 +1253,16 @@ Cf. `Docs/11_ARBITRAGES.md D1` pour la règle complète de portée des données.
 | 2026-08-19 | `WallJump_AwayVelocity` (§9) | `700` | **`1000`** | **Playtest J6** : « se décoller un peu plus du mur » (**D48**) | À CALIBRER |
 | 2026-08-19 | `WallRide_CameraTiltSpeed` (§9) | — | `10` | J6 : le roulis a besoin d'une vitesse d'interpolation, la clé n'existait nulle part (**D49**) | À CALIBRER |
 | 2026-08-20 | `Dash_RequiresSurfaceTouch` (§8) | — | `true` | **Retour de Louis manche en main (J8quinquies)** : « sur un long saut on ne puisse pas spam les dash […] là on peut limite voler en spammant les dash ». Nouvelle clé, filet de sécurité si le playtest rejette la règle (**D57**) | À CALIBRER |
+| 2026-08-21 | `Death_RagdollDuration` (§13) | `0` | **`1.5`** | **J12bis** — la dette d'échelle du J12 est payée, le ragdoll est rallumé. Validé manche en main : *« tout fonctionne parfaitement au niveau du ragdoll, j'adore »* | **VALIDÉ** |
+| 2026-08-21 | `Enemy_MeshScale` (§13) | `2.0` | **`1.0`** | **J12bis** — `SK_Enemy_Grunt` fait désormais 360 uu nativement. **Effet en jeu nul** : 180×2 = 360×1. Vérifié sur acteur avant/après | **VALIDÉ** |
+| 2026-08-21 | `Enemy_HeadHitboxRadius` (§13) | `43` | **`86`** | **J12bis** — compense exactement la perte du ×2 hérité du mesh. Effet en monde **inchangé : 86 uu**. ⚠️ La doc annonçait `22.5`, elle avait dérivé du littéral du Blueprint | **VALIDÉ** |
+| 2026-08-21 | `Enemy_HeadHitboxHeight` (§13) | `158` | **`316`** | **J12bis** — idem. Centre à **316 uu au-dessus des pieds**, inchangé. La doc annonçait `165` | **VALIDÉ** |
+| 2026-08-21 | `Enemy_CapsuleHalfHeight` (§13) | *(doc : `150`)* | **`180`** | **J12bis** — **correction de DOC, pas de valeur** : le graphe dit `180` depuis toujours. La capsule fait 360 uu et couvre toute la silhouette, contrairement à ce que §13 affirmait (*« s'arrête au cou »*) | À CALIBRER |
+| 2026-08-21 | `Death_ImpulseFromDamage` (§13) | `0` *(inerte depuis le J12)* | `400` → **`900`** | **J12bis** — demandé par Louis : *« un petit impulse pour qu'il parte un peu en arrière quand on le tue au pistolet laser »*, puis *« tu peux en rajouter un peu plus »*. Vitesse ajoutée dans la direction `−HitNormal`. Câblée par `BP_EnemyBase.ApplyDeathImpulse` | **VALIDÉ** |
+| 2026-08-21 | Limites du ragdoll (§13) | `45°/45°/45°` partout, **2 épaules en `Free`** | table par articulation (`10°` à `50°`) | **J12bis** — 1ᵉʳ essai : *« un amas de bras et de jambes »*. Les 2 épaules rebranchées au J12 n'avaient **jamais** reçu de limites. ⚠️ **Ce n'est pas ce qui a réglé le problème** — cf. ligne suivante | À CALIBRER |
+| 2026-08-21 | `PHYS_Enemy_Grunt` **régénéré** (§13) | 21 corps saisis en unités d'os | **16 corps, 15 contraintes, en uu** | **J12bis** — les limites angulaires seules ne changeaient **rien** : mettre les corps à ×200 ne met pas à l'échelle les **repères** des contraintes, et tout se repliait sur l'origine. Régénéré au lieu d'être rafistolé — possible seulement parce que l'échelle est réparée (**11 rayons distincts** au lieu du plancher `0.505` du J12) | **VALIDÉ** |
+| 2026-08-21 | **6 clés de silhouette** (§13) | littéraux en dur dans `BP_EnemyBase.ApplyEnemyVisuals` | **`PDA_EnemyData`, catégorie `Silhouette`** | **J12bis, soir** — entorse à R3 signalée au contrôle de fin de journée et corrigée sur demande de Louis. `CapsuleRadius` `70` · `CapsuleHalfHeight` `180` · `MeshScale` `1` · `MeshOffsetZ` `−180` · `HeadHitboxRadius` `86` · `HeadHitboxHeight` `316`. Désormais **per-archétype**. Valeurs inchangées (0 écart sur les 6 Grunts posés), et câblage **prouvé** : DataAsset à `71` + recompilation → l'acteur lit `71` | **VALIDÉ** |
+| 2026-08-21 | `PHYS_Enemy_Grunt_Auto` (§13) | nom temporaire | **`PHYS_Enemy_Grunt`** | **J12bis, soir** — l'ancien (21 corps, unités d'os) supprimé après vérification qu'aucun asset ne le référençait. Un seul Physics Asset, au nom prescrit par `SPEC_ENEMIES §8` | — |
 | 2026-08-21 | `Melee_Knockback` (§12) | `3500` | `2800` → `4500` → `5500` → **`2700`** | **J11, 4 playtests.** La clé a fait l'aller-retour parce que sa **signification** a changé deux fois : `D63` a sorti le pitch de la direction (tout part dans la distance), puis `D65` a divisé la traînée par 4 (il en faut donc bien moins). Lire cette valeur seule ne dit rien — elle se lit **avec `Knockback_AirDrag`** | **VALIDÉ** |
 | 2026-08-21 | `Melee_KnockbackUp` (§12) | `300` | **`600`** | **J11 `D65`** : à 300 l'apex faisait 46 uu, l'arc était invisible et l'éjection rasait le sol | **VALIDÉ** |
 | 2026-08-21 | `Melee_KnockbackPitchBoost` (§12) | — | **`500`** | **J11 `D64`** : *« un peu plus de verticalité, il rase un peu trop le sol quand on vise haut »*. Vertical **ajouté** selon `sin(pitch)`, borné par la clé — jamais retiré à l'horizontale | **VALIDÉ** |

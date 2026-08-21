@@ -607,9 +607,16 @@ teinte chaude libre — le rouge est pris par la traversée, le magenta par le j
 La reconnaissance passe par la **SILHOUETTE**, la **TAILLE** et la **FORME DE VISIÈRE**.
 La couleur ne fait que confirmer « ceci est hostile ».
 
+> ⚠️ **Les hauteurs de cette table sont des PROPORTIONS de fiche, pas la taille en jeu.**
+> Le `Grunt` a été porté à **360 uu** le 2026-08-20 (Louis, manche en main) : à 180 uu il était
+> pile à hauteur d'yeux du joueur, donc *tout* tir à l'horizontale était un headshot
+> (`07_TUNING §13`). Depuis le **2026-08-21 (J12bis)** le mesh fait 360 uu **nativement dans
+> Blender** — l'échelle de composant est revenue à `1`. Les ratios ci-dessous restent la
+> référence de silhouette ; multiplier les hauteurs par **2** pour obtenir la taille en jeu.
+
 | | `Grunt` | `Shooter` | `Tank` |
 |---|---|---|---|
-| **Hauteur** | **180 uu** | **190 uu** | **260 uu** (ratio 1.44) |
+| **Hauteur de fiche** | **180 uu** *(en jeu : **360 uu**)* | **190 uu** | **260 uu** (ratio 1.44) |
 | **Largeur d'épaules** | 70 uu | 60 uu | **130 uu** |
 | **Ratio L/H** | 0.39 — élancé | 0.32 — maigre | **0.50 — bloc** |
 | **Silhouette** | Triangle pointe en bas : épaules larges, taille fine, jambes longues | **Asymétrique** : bras-canon massif à droite, corps maigre à gauche | **Rectangle** : épaules carrées, jambes courtes et écartées |

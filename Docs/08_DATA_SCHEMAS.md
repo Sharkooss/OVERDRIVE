@@ -204,6 +204,15 @@ Valeurs de départ : `Docs/07_TUNING.md §13`.
 | `WallSlamMinImpactSpeed` | Float — *(J11, `D62`)* seuil de dégâts muraux |
 | `WallSlamDamage` | Float — *(J11, `D62`)* plafond de dégâts de slam |
 | `WallSlamDamagePerSpeed` | Float — *(J11, `D62`)* pente |
+| `DeathRagdollDuration` | Float — *(J12, `D67`)* durée du ragdoll avant le dissolve. `0` **coupe** la physique |
+| `DeathDissolveDuration` | Float — *(J12, `D67`)* durée du fondu de disparition |
+| `DeathImpulseFromDamage` | Float — *(J12bis)* vitesse ajoutée au cadavre dans l'axe du tir, en uu/s |
+| **`CapsuleRadius`** | Float — *(J12bis, catégorie `Silhouette`)* rayon de la capsule = hitbox corps |
+| **`CapsuleHalfHeight`** | Float — *(J12bis)* demi-hauteur de la capsule |
+| **`MeshScale`** | Float — *(J12bis)* `RelativeScale3D` du mesh. **`1` si le mesh est modélisé à sa taille de jeu** |
+| **`MeshOffsetZ`** | Float — *(J12bis)* décalage vertical du mesh : pose les pieds au bas de la capsule |
+| **`HeadHitboxRadius`** | Float — *(J12bis)* rayon de la sphère de headshot |
+| **`HeadHitboxHeight`** | Float — *(J12bis)* hauteur du centre de la sphère au-dessus des pieds |
 | `SkeletalMesh` / `AnimBP` / `AIControllerClass` / `StateTree` | soft refs |
 | `HitVFX` / `DeathVFX` / `HitSFX` / `DeathSFX` | soft refs |
 | `ProjectileClass` | soft class (Shooter uniquement) |

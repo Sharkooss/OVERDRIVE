@@ -98,17 +98,35 @@ et imprécis. Une sphère est gratuite, déterministe, et se règle visuellement
 
 ---
 
-## D5 — Mort des ennemis : DISSOLVE, jamais de ragdoll
+## D5 — Mort des ennemis : RAGDOLL **puis** dissolve  🔄 *révisé le 2026-08-21 (D67)*
 
-**Décision** : à la mort, l'ennemi joue un dissolve piloté par `DissolveAmount` sur `M_Toon_Enemy`,
-durée `Death_DissolveDuration`, puis est détruit. Aucune simulation physique, à aucun moment,
-y compris pour un ennemi tué en vol après un knockback.
+**Décision (2026-08-21, Louis)** : à la mort, l'ennemi part en **ragdoll** pendant
+`Death_RagdollDuration`, **puis** joue le dissolve piloté par `DissolveAmount` sur `M_Toon_Enemy`
+pendant `Death_DissolveDuration`, puis est détruit. Le ragdoll **hérite de la vélocité courante**,
+donc un ennemi tué en plein vol de knockback continue sa trajectoire et s'écrase au lieu de tomber
+sur place.
 
-**Pourquoi** : `03_SCOPE_LOCK §3` l'avait déjà tranché. Le ragdoll coûte un Physics Asset (que D4 supprime),
-du CPU, et produit des poses grotesques en low-poly. Le dissolve est plus stylé et gratuit.
+> Demande littérale : *« j'aimerais que l'ennemi ragdoll quand il meurt et ensuite quelques
+> secondes après on y applique un dissolve material qui fait disparaître le corps »*.
 
-**Conséquence** : `Corpse_LifeSpan` devient **obsolète** — le seul délai est `Death_DissolveDuration`.
-Purger toutes les mentions de ragdoll de `SPEC_COMBAT §7 / §8 / §10`.
+**Ce que disait la version d'origine, et pourquoi elle tombe.** Le ragdoll était refusé pour trois
+coûts : un Physics Asset à régler, du CPU par cadavre, et des collisions parasites à 3000 uu/s.
+Les trois sont payés ou neutralisés :
+
+| Coût annoncé | Ce qui a été fait |
+|---|---|
+| 1 `PHYS_*` par archétype | `PHYS_Enemy_Grunt` généré, **11 corps sphériques**, 10 contraintes. Une sphère n'a pas d'orientation : impossible de poser une capsule de travers faute de connaître l'axe local de chaque os |
+| Simulation × N cadavres | le corps vit `1.5 + 0.5 = 2.0 s` puis `DestroyActor`. À 3000 uu/s le joueur est à 6000 uu quand il disparaît |
+| Cadavres percutables | capsule et `HeadHitbox` en `NoCollision` à **T+0** · le mesh passe sur le preset moteur `Ragdoll` (`Pawn → Ignore`, le joueur traverse) · et le canal `Weapon` est forcé à `ECR_Ignore` **dans le graphe**, sinon un cadavre mangerait les tirs pendant 2 s |
+
+**Ce qui NE change pas** : `D4` (hitboxes = deux `Sphere Collision` + la capsule, jamais de trace
+par bone) reste entier — le Physics Asset ne sert **qu'**au ragdoll, jamais à la détection de tir.
+`Corpse_LifeSpan` reste supprimée ; les deux seuls délais sont `Death_RagdollDuration` et
+`Death_DissolveDuration`, tous deux dans `PDA_EnemyData`, donc **per-archétype** (cf. `D62`).
+
+**Si le ragdoll n'est pas fun en main** : la sortie tient en un chiffre — `Death_RagdollDuration = 0`
+dans `DA_Enemy_*` restaure le comportement d'origine (dissolve immédiat) sans toucher une ligne de
+Blueprint.
 
 ---
 
@@ -353,3 +371,7 @@ cette décision.
 | 2026-08-21 | **D64** | **Le pitch de visée revient — mais sur l'axe Z SEULEMENT** : `Lift = Melee_KnockbackPitchBoost × sin(Clamp(Pitch, 0°, 90°))`, ajouté à `Melee_KnockbackUp`. `Melee_Knockback` 4500 → **5500** | Louis, 3ᵉ playtest : *« encore un poil plus de force »* et *« un peu plus de verticalité, il rase un peu trop le sol quand on vise haut »*. `D63` avait supprimé toute influence du regard vertical, c'était trop absolu. Les deux axes restent **indépendants** : viser haut **ajoute** du Z sans **retirer** d'horizontale, et le vertical est borné par une clé — donc `D63` ne peut pas revenir |
 | 2026-08-21 | **D65** | **La traînée se règle CONTRE le temps de vol, pas seule** : `Knockback_AirDrag` 2.5 → **0.6**, `Melee_KnockbackUp` 300 → **600**, `Melee_Knockback` 5500 → **2700**, `Knockback_MaxFlightTime` 1.2 → **2.5**, `WallSlam_MinImpactSpeed` 900 → **700** | Louis, 4ᵉ playtest, croquis à l'appui : la trajectoire n'était pas une parabole mais « fort à l'horizontale, puis ralentit et monte, puis redescend d'un coup ». Cause : constante de temps horizontale `1/k = 0.4 s` contre un vol de 1.6 s — l'horizontale mourait au premier quart, l'ennemi finissait de monter sur place puis tombait à la verticale. **Règle posée : `1/AirDrag ≥ t_air`** |
 | 2026-08-21 | **D66** | **Le hitmarker fond en entrée et en sortie, et la jauge de chaleur se remplit en continu** — les deux pilotés par le `Tick` de leur widget, pas par une `WidgetAnimation` | Demande de Louis (5ᵉ playtest). Aucun toolset MCP ne crée de `WidgetAnimation` (même famille que `SoundCue` au J11 et `AnimBlueprint`) : le `Tick` du widget rend exactement la même chose, se règle par une clé de tuning, et se remplacera par une animation timeline sans toucher aux appelants. `ShowHitmarker` et `SetHeat` gardent leur signature |
+| 2026-08-21 | **D67** | **`D5` est renversée : ragdoll `Death_RagdollDuration` PUIS dissolve `Death_DissolveDuration`.** Le ragdoll hérite de la vélocité courante | Demande explicite de Louis. Les 3 coûts qui motivaient le refus sont payés (Physics Asset à 11 sphères) ou neutralisés (capsule `NoCollision` à T+0, `Pawn` et `Weapon` ignorés, corps détruit en 2.0 s). `D4` — hitboxes par `Sphere Collision`, jamais par physics asset — reste entier. Détail dans `D5` révisée |
+| 2026-08-21 | **D68** | **`BPI_ScoreEvent.NotifyScoreEvent(EventType: E_StyleEvent, ScorePoints: int, Source: Actor)`** — le « Payload » de `05_ARCHITECTURE §2` est concrétisé en deux champs, sans nouveau struct | `12_PIEGES §5.17` : aucun outil ne crée un `UserDefinedStruct`. Deux champs typés valent mieux qu'un struct que personne ne peut fabriquer, et couvrent tout ce que `§14` demande à un kill |
+| 2026-08-21 | **D69** | **Le type de kill se lit dans `S_DamageInfo.Type`, pas dans un drapeau neuf** : `LaserHeadshot → Headshot`, `Melee → MeleeKill`, `WallSlam → WallSlamKill`, sinon `Kill` | L'information existe déjà et elle est **juste** : `BP_LaserWeapon.ProcessHit` pose `LaserHeadshot`, `BPC_KnockbackReceiver.OnOwnerHit` pose `WallSlam` avec le joueur en `Instigator`. Ajouter un second canal, c'est créer une seconde vérité — ce que **R3** interdit |
+| 2026-08-21 | **D70** | **Un knockback reçu par un ennemi MORT pousse son ragdoll (`AddImpulse` sur `pelvis`), il n'appelle pas `LaunchCharacter`** | `BPC_Melee` appelle `ApplyDamage` **puis** `ApplyKnockback` (`SPEC_ENEMIES §2`). Sur un mort, le CMC est en `DisableMovement` : `LaunchCharacter` ne fait plus rien et le cadavre tomberait sur place. Le branchement est posé dans `BP_EnemyBase.EventApplyKnockback` (2 nœuds) — **`BPC_KnockbackReceiver`, validé manche en main au J11, n'est pas touché** |
