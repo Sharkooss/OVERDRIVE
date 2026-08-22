@@ -169,6 +169,14 @@
 
 ### 2.5 Boss
 
+> **Nombre de `S_Boss_AttackTell` — décision 2026-08-22.** `AttackPatterns` est un tableau de `Name`
+> data-driven (`SPEC_BOSS §45`) : ni cette spec ni `SPEC_BOSS` n'en fixent le nombre. Trois timbres ont
+> été produits, choisis pour être **discriminables sans apprentissage** — `_01` montée tonale (« ça se
+> charge »), `_02` trois pulsations (« ça compte »), `_03` grondement descendant (« ça arrive »).
+> Ce sont des **timbres par pattern, pas des variantes** : les tirer au sort annulerait le tell, qui est
+> la seule information dont dispose le joueur. Le jour où le boss aura N patterns, il faut N timbres.
+
+
 | Asset | Déclencheur | Description sonore | Durée | Var. | Sp. | dB | Prio |
 |---|---|---|---|---|---|---|---|
 | `S_Boss_Intro` | `IntroDuration` | drone grave montant + impact final | ≤ intro | 1 | 2D | −2 | P1 |
@@ -421,7 +429,7 @@ qu'un son en est tiré. **Sans ce tableau à jour, la publication est bloquée.*
 | **MusicRadar — Free Sample Packs** | royalty-free | `musicradar.com/news/tech/free-music-samples` | Synthés et drums pour fabriquer ses propres SFX (§ recette ci-dessous) |
 | **Zapsplat** | gratuit **avec attribution** (ou Gold sans) | `zapsplat.com` | Large catalogue de dépannage — l'attribution est une contrainte réelle, à n'utiliser qu'en dernier recours |
 | **OpenGameArt** (filtre CC0) · **Incompetech** (CC-BY) | variable — **vérifier par asset** | `opengameart.org` · `incompetech.com` | Dépannage, musique de secours |
-| **Synthèse procédurale du projet** — `Art_Source/Audio/synth/` | **aucune licence tierce** : les échantillons sont calculés, rien n'est emprunté | *(interne)* | `S_Laser_Fire` · `S_Laser_Hit_Body` / `_Head` · `S_Laser_Impact_Surface` · `S_Heat_Warning` · `S_Enemy_Hit` · `S_Enemy_Death` · `S_Jump` · `S_Land_Light` / `_Heavy` · `S_Dash` · `S_Dash_Ready` · `S_Slide_Start` / `_Loop` / `_End` · `S_WallRide_Enter` / `_Loop` · `S_WallJump` · `S_Wind_Loop` |
+| **Synthèse procédurale du projet** — `Art_Source/Audio/synth/` | **aucune licence tierce** : les échantillons sont calculés, rien n'est emprunté | *(interne)* | `S_Laser_Fire` · `S_Laser_Hit_Body` / `_Head` · `S_Laser_Impact_Surface` · `S_Heat_Warning` · `S_Enemy_Hit` · `S_Enemy_Death` · `S_Jump` · `S_Land_Light` / `_Heavy` · `S_Dash` · `S_Dash_Ready` · `S_Slide_Start` / `_Loop` / `_End` · `S_WallRide_Enter` / `_Loop` · `S_WallJump` · `S_Wind_Loop` · `S_Melee_Swing` / `_Hit` · `S_WallSlam` · `S_Overheat` · `S_Heat_Ready` · `S_Enemy_Alert` · `S_Enemy_Shoot` · `S_Enemy_Projectile_Loop` / `_Whizz` · `S_Tank_Step` · `S_Player_Hurt` / `_Death` · `S_Checkpoint` · `S_LevelComplete` · `S_Stinger_Rank_D`..`_S` · `S_Boss_AttackTell` |
 | *(à compléter)* | | | |
 
 > **Sur la synthèse procédurale.** Les WAV ne sont pas la source : ce sont les **paramètres** du dict `P` de

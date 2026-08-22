@@ -607,21 +607,51 @@ teinte chaude libre — le rouge est pris par la traversée, le magenta par le j
 La reconnaissance passe par la **SILHOUETTE**, la **TAILLE** et la **FORME DE VISIÈRE**.
 La couleur ne fait que confirmer « ceci est hostile ».
 
+> ⚠️ **Les hauteurs de cette table sont des PROPORTIONS de fiche, pas la taille en jeu.**
+> Le `Grunt` a été porté à **360 uu** le 2026-08-20 (Louis, manche en main) : à 180 uu il était
+> pile à hauteur d'yeux du joueur, donc *tout* tir à l'horizontale était un headshot
+> (`07_TUNING §13`). Depuis le **2026-08-21 (J12bis)** le mesh fait 360 uu **nativement dans
+> Blender** — l'échelle de composant est revenue à `1`. Les ratios ci-dessous restent la
+> référence de silhouette ; multiplier les hauteurs par **2** pour obtenir la taille en jeu.
+
 | | `Grunt` | `Shooter` | `Tank` |
 |---|---|---|---|
-| **Hauteur** | **180 uu** | **190 uu** | **260 uu** (ratio 1.44) |
-| **Largeur d'épaules** | 70 uu | 60 uu | **130 uu** |
-| **Ratio L/H** | 0.39 — élancé | 0.32 — maigre | **0.50 — bloc** |
+| **Hauteur de fiche** | **180 uu** *(en jeu : **360 uu**)* | **190 uu** *(en jeu : **360 uu**, cf. encadré)* | **260 uu** (ratio 1.44) |
+| **Largeur d'épaules** | 70 uu | 60 uu *(réel : **57,5 uu**, soit 115 en jeu)* | **130 uu** |
+| **Ratio L/H** | 0.39 — élancé | 0.32 — maigre *(réel : **0.319**)* | **0.50 — bloc** |
 | **Silhouette** | Triangle pointe en bas : épaules larges, taille fine, jambes longues | **Asymétrique** : bras-canon massif à droite, corps maigre à gauche | **Rectangle** : épaules carrées, jambes courtes et écartées |
 | **Code de forme (visière)** | **Point rond**, centré | **Barre horizontale** large, façon fente | **Deux points** + barre — trois émissifs |
 | **Lecture instantanée** | « fin et rapide » | « déséquilibré » | « mur » |
-| **Répartition de valeur** | Navy dominant, plaques Ink | Navy dominant, **canon en Ink** (attire l'œil sur la menace) | **INVERSÉE : `OD_Grey_Deep` dominant, plaques Navy Ink** |
+| **Répartition de valeur** | Navy dominant, plaques Ink | Navy dominant, **canon en Ink** (attire l'œil sur la menace) | **BICOLORE : masse `OD_Navy_Deep`, grandes plaques `OD_Grey_Deep`** *(révisé, cf. encadré)* |
 | **Accent** | Liseré ambre fin sur le torse | Liseré ambre **sur le canon uniquement** (= d'où vient le tir) | Liseré ambre épais + **cœur pulsant** `OD_Amber_Heat` (point faible) |
 | **Anim** | Course rapide, penché en avant | Statique, pivote sur place, recule | Marche lourde, ne court jamais |
 
-**L'inversion de valeur du `Tank` est le levier le plus rentable** : il se lit comme **clair-gris**,
-les deux autres comme **sombres**. Deux catégories visuelles pour zéro coût de production.
-Combiné à la hauteur (260 vs 180 uu), il est identifiable à 4000 uu de distance.
+> ⚠️ **Le `Shooter` est modélisé à 360 uu, pas à 380 (= 190 × 2).** Tranché avec Louis le
+> 2026-08-21, à la construction du mesh. Les trois archétypes partagent `SKEL_Enemy_Humanoid`
+> et **ses positions d'os** : les faire diverger en hauteur imposerait soit une pose de référence
+> propre à chaque mesh (réimport à risque, `12_PIEGES §5.85`, physique à régénérer), soit une
+> `MeshScale` non unitaire — **ce qui est exactement ce qui a cassé le ragdoll au J12**.
+> Les 10 uu de fiche ont donc été rendus par la **largeur**, pas par la hauteur : le ratio L/H
+> visé (`0.32`) est atteint à `0.319`, et c'est lui qui porte la lecture « maigre ».
+> Vaut aussi pour le `Tank` : son `1.44` reste une **échelle de composant**, pas un remodelage.
+
+> ⚠️ **L'inversion de valeur du `Tank` est devenue une BICOLORATION.** Tranché avec Louis le
+> 2026-08-21, à la modélisation. La version d'origine — *« `OD_Grey_Deep` dominant »* — entrait en
+> conflit frontal avec deux règles de rang au moins égal : `SPEC_ENEMIES §2.1` (*« valeur foncée…
+> aucun panneau clair »*), `§9.1` ci-dessus (*« les ennemis sont des SILHOUETTES FONCÉES »*), et
+> surtout `PALETTE.md` — qui **prime sur les specs en matière de couleur** et réservait
+> `OD_Grey_Deep` aux ombres portées et aux éléments lointains. Un Tank clair sur une ville blanche
+> en plein jour, c'est l'ennemi le plus gros du jeu rendu le moins visible.
+>
+> **Ce qui est fait à la place** : masse `OD_Navy_Deep` (donc silhouette foncée, règle respectée),
+> **grandes plaques** `OD_Grey_Deep` — tranche des épaulières, plastron, cou-de-pied, genouillères.
+> Le bénéfice de la fiche est conservé : **le Tank est le seul des trois à être bicolore**, ce qui
+> se lit d'aussi loin qu'une inversion complète, sans sacrifier le détourage. `PALETTE.md` porte
+> désormais cet usage, avec son interdit : *« couvrir un ennemi entier »*.
+
+**Ce qui rend le `Tank` identifiable à 4000 uu** : la **hauteur** (`518` contre `360` en jeu), la
+**carrure** (ratio 0.50 contre 0.39 et 0.32) et la **bicoloration**. Trois signaux indépendants,
+dont deux tiennent en silhouette pure.
 
 ### 9.4 Boss
 
@@ -640,7 +670,17 @@ Le cœur est **toujours** la seule zone à émissif > 15 sur le boss : c'est le 
 - **Un seul `ABP_Enemy`**, un `BS_Enemy_Locomotion`, 3 `AM_` d'attaque.
 - Les variantes sont des **meshes skinnés différents sur le même squelette** + des `MI_` différents.
 - `Tank` = `Grunt` + volumes d'épaules/jambes remplacés + **`Component Scale = 1.44`** (`260 / 180`).
-- `Shooter` = `Grunt` + bras droit remplacé par un canon.
+  ✅ **Modélisé le 2026-08-21** (`Art_Source/Tank/SK_Enemy_Tank.fbx`, 2200 tris, `94 × 180 × 360 uu`
+  natifs → **`135 × 259 × 518` en jeu**). Kit dans le datablock texte **`od_tank`**.
+  Remplacés : épaulières, mains, pieds. Ajoutés : plastron, jupe blindée, col, genouillères,
+  **cœur pulsant dorsal**. Le `1.44` est **le seul** `MeshScale` non unitaire du projet, et il est
+  volontaire — c'est la hauteur qui distingue le Tank, et faire diverger les os était le mauvais
+  chemin (cf. l'encadré du §9.3 sur le Shooter).
+- `Shooter` = `Grunt` + bras droit remplacé par un canon. ✅ **Modélisé le 2026-08-21**
+  (`Art_Source/Shooter/SK_Enemy_Shooter.fbx`, 1688 tris). Le kit se lit dans le datablock texte
+  **`od_shooter`** du `.blend` : il reconstruit la variante depuis le Grunt en un appel à `build()`.
+  Ce que le Shooter retire au Grunt : les 8 pièces du bras droit et **tout l'ambre** (§9.3 —
+  l'accent ambre du Shooter est sur le canon, et nulle part ailleurs).
 - **Coût réel : 1 personnage modélisé, 2 kits de pièces.**
 - Hitboxes : `11_ARBITRAGES D4` / `D30` (capsule + `HeadHitbox` sphérique). Aucun `PHYS_`.
 

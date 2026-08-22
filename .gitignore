@@ -71,5 +71,9 @@ Art_Source/Preview/_tmp/
 Art_Source/Audio/out/
 Art_Source/Audio/synth/__pycache__/
 
+# Cache Python de tout l'outillage d'art (Art_Source/Tools, etc.)
+__pycache__/
+*.pyc
+
 # Worktrees temporaires des tâches Claude Code
 .claude/worktrees/

@@ -35,7 +35,7 @@ pour ressortir. C'est l'inverse de la contrainte de la v1 : ici, un élément bl
 | `OD_White_Structure` | `#EDEFF4` | Faces éclairées des bâtiments, sol, modules | Élément interactif |
 | `OD_White_Pure` | `#FBFCFE` | Highlights, chevrons, texte sur fond foncé | — |
 | `OD_Grey_Shadow` | `#C4CBDE` | Faces à l'ombre, faces latérales, profondeur | — |
-| `OD_Grey_Deep` | `#9AA3BF` | Ombre portée, occlusion, éléments lointains | — |
+| `OD_Grey_Deep` | `#9AA3BF` | Ombre portée, occlusion, éléments lointains · **plaques d'armure du `Tank`** (2026-08-21) | Couvrir un ennemi entier |
 | `OD_Navy_Deep` | `#2E2748` | Silhouette joueur, contours, fond d'UI | — |
 | `OD_Navy_Ink` | `#1B1730` | Texte, outlines, ombre la plus dense | — |
 | `OD_Purple_Primary` | `#7A4FC7` | **Signalétique directionnelle**, panneaux, chevrons | Décor sans fonction |

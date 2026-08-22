@@ -180,7 +180,134 @@ def montage_chaleur() -> Path:
         i += 1
     print(f"          {i} ticks en {tk - start:.1f}s, de 380 ms a {floor*1000:.0f} ms")
 
+    # L'arc de chaleur complet : surchauffe, tir refuse, puis l'arme revient.
+    tl.put(load("S_Overheat_01"), tk, -2)
+    print(f"  {tk:4.2f}s — S_Overheat : l'arme se ferme")
+    tk += 1.35
+    tl.put(load("S_Heat_Ready_01"), tk, -8)
+    print(f"  {tk:4.2f}s — S_Heat_Ready : elle revient")
+    tk += 0.45
+    for i in range(2):
+        tl.put(fire[i], tk, -2)
+        tl.put(ehit[i], tk + 0.012, -9)
+        tk += 0.42
+
     return write_wav(OUT / "_AUDITION_COMBAT.wav", tl.render())
+
+
+def montage_melee() -> Path:
+    """
+    Les trois plus gros sons du jeu, dans l'ordre de leur poids annonce par
+    §2.2 : wall slam > melee hit > le reste. Si le classement ne s'entend
+    pas ici, il ne s'entendra pas en jeu.
+    """
+    swing = [load(f"S_Melee_Swing_{i:02d}") for i in range(1, 4)]
+    hit = [load(f"S_Melee_Hit_{i:02d}") for i in range(1, 4)]
+    slam = [load(f"S_WallSlam_{i:02d}") for i in range(1, 4)]
+    hurt = [load(f"S_Player_Hurt_{i:02d}") for i in range(1, 4)]
+
+    tl = Timeline()
+    tk = 0.0
+    print("\nMontage melee et impacts :")
+
+    print("  0.00s — 2 swings dans le vide")
+    for i in range(2):
+        tl.put(swing[i], tk, -7)
+        tk += 0.60
+    tk += 0.4
+
+    print(f"  {tk:4.2f}s — 3 coups qui touchent (swing + hit)")
+    for i in range(3):
+        tl.put(swing[i], tk, -7)
+        tl.put(hit[i], tk + 0.115, 0)     # le hit tombe sur l'anim notify
+        tk += 0.85
+    tk += 0.6
+
+    print(f"  {tk:4.2f}s — LE TEST : melee hit, puis WALL SLAM. Lequel est le plus gros ?")
+    for kind, snd, db in (("hit", hit[0], 0), ("slam", slam[0], +1),
+                          ("hit", hit[1], 0), ("slam", slam[1], +1)):
+        tl.put(snd, tk, db)
+        tk += 1.15
+
+    tk += 0.5
+    print(f"  {tk:4.2f}s — degat subi, puis mort du joueur")
+    tl.put(hurt[0], tk, 0)
+    tk += 1.10
+    tl.put(hurt[1], tk, 0)
+    tk += 1.30
+    tl.put(load("S_Player_Death_01"), tk, 0)
+
+    return write_wav(OUT / "_AUDITION_MELEE.wav", tl.render())
+
+
+def montage_ennemi() -> Path:
+    """
+    Les sons qui portent de l'information de gameplay pur : le tell du
+    Shooter et le whizz du projectile. §2.3 les marque tous deux critiques.
+    """
+    alert = [load(f"S_Enemy_Alert_{i:02d}") for i in range(1, 5)]
+    shoot = [load(f"S_Enemy_Shoot_{i:02d}") for i in range(1, 4)]
+    whizz = [load(f"S_Enemy_Projectile_Whizz_{i:02d}") for i in range(1, 4)]
+    ploop = load("S_Enemy_Projectile_Loop_01")
+    step = [load(f"S_Tank_Step_{i:02d}") for i in range(1, 5)]
+
+    tl = Timeline()
+    tk = 0.0
+    print("\nMontage ennemi :")
+
+    print("  0.00s — 2 ennemis reperent le joueur")
+    tl.put(alert[0], tk, -8)
+    tl.put(alert[2], tk + 0.35, -8)
+    tk += 1.60
+
+    print(f"  {tk:4.2f}s — LE TEST : 3 tirs de Shooter. Le tell de 150 ms previent-il ?")
+    for i in range(3):
+        tl.put(shoot[i], tk, -5)
+        # le projectile part APRES le tell, et passe pres du joueur
+        tl.put_loop(ploop, tk + 0.16, 0.55, -8, ramp=(-16, -4))
+        tl.put(whizz[i], tk + 0.62, -4)
+        tk += 1.35
+    tk += 0.6
+
+    print(f"  {tk:4.2f}s — le Tank approche : 4 pas de plus en plus proches")
+    for i, db in enumerate((-20, -14, -9, -6)):   # attenuation 3D simulee
+        tl.put(step[i], tk, db)
+        tk += 0.78
+
+    return write_wav(OUT / "_AUDITION_ENNEMI.wav", tl.render())
+
+
+def montage_ranks() -> Path:
+    """
+    L'echelle de recompense. Elle ne se juge QUE de suite : chaque rank doit
+    donner envie du suivant, et le S doit etre le plus gratifiant du jeu
+    (§2.4). Un stinger ecoute seul est toujours "correct".
+    """
+    ranks = [(k, load(f"S_Stinger_Rank_{k}_01")) for k in "DCBAS"]
+    lvl = load("S_LevelComplete_01")
+
+    tl = Timeline()
+    tk = 0.0
+    print("\nMontage ranks :")
+    print("  0.00s — L'ECHELLE : D, C, B, A, S a la suite")
+    for name, snd in ranks:
+        tl.put(snd, tk, -2)
+        tk += len(snd) / SR + 0.45
+
+    tk += 1.0
+    print(f"  {tk:4.2f}s — S_LevelComplete enchaine sur le rank S (il finit non resolu)")
+    tl.put(lvl, tk, -2)
+    tl.put(ranks[4][1], tk + 1.15, -2)
+    tk += 1.15 + len(ranks[4][1]) / SR + 0.6
+
+    print(f"  {tk:4.2f}s — checkpoint, puis les 3 tells de boss")
+    tl.put(load("S_Checkpoint_01"), tk, -10)
+    tk += 1.0
+    for i in range(1, 4):
+        tl.put(load(f"S_Boss_AttackTell_{i:02d}"), tk, -3)
+        tk += 0.95
+
+    return write_wav(OUT / "_AUDITION_RANKS.wav", tl.render())
 
 
 def montage_j10() -> Path:
@@ -241,7 +368,8 @@ def montage_j10() -> Path:
 
 
 def main() -> int:
-    for path in (montage_j10(), montage_mouvement(), montage_chaleur()):
+    for path in (montage_j10(), montage_mouvement(), montage_chaleur(),
+                 montage_melee(), montage_ennemi(), montage_ranks()):
         with wave.open(str(path), "rb") as w:
             dur = w.getnframes() / w.getframerate()
         print(f"-> {path.name:28s} {dur:5.1f} s")

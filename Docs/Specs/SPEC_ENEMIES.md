@@ -37,8 +37,8 @@ BP_EnemyBase (Character)
 ```
 **Décision hitbox — tranchée, `SPEC_COMBAT §3.3 / §5.1` s'y aligne** : ni trace par bone, ni Physics Asset — deux
 `Sphere Collision` + la capsule. `SkeletalMeshComponent` en **`NoCollision`**, la **capsule** porte le corps, la
-`SphereCollision` **`HeadHitbox`** (socket `head`, canal `Weapon`) porte le headshot. Aucun `PHYS_Enemy_*` à produire
-(aucune simulation physique dans le projet, §8), trace bien moins chère, hitbox tête **généreuse et réglable
+`SphereCollision` **`HeadHitbox`** (socket `head`, canal `Weapon`) porte le headshot. Le `PHYS_Enemy_*` existe depuis le J12 (`11_ARBITRAGES D67`) mais il ne sert **qu'au ragdoll de mort** (§8) —
+**jamais** à la détection de tir : cette décision-ci est intacte. Trace bien moins chère, hitbox tête **généreuse et réglable
 indépendamment du mesh** (indispensable à 3000 uu/s). `BP_LaserWeapon` lit le **Hit Component** — jamais `Hit.BoneName` —
 et renseigne `HitBone = Head | WeakPoint | Body`. Les enfants **ne redéfinissent que le comportement, pas les stats**
 (`05_ARCHITECTURE §2`) : un `float Damage` dans un enfant est un bug.
@@ -49,6 +49,8 @@ et renseigne `HitBone = Head | WeakPoint | Body`. Les enfants **ne redéfinissen
 | `BPI_Damageable`, mort, dissolve, nettoyage | Pattern d'attaque + télégraphe |
 | Flash matériau, hit VFX/SFX, knockback, wall slam | Animation d'attaque |
 | Activation/désactivation (§3), `BPI_ScoreEvent` | — |
+
+**Silhouette au Construction Script, stats au `BeginPlay`.** `ApplyEnemyVisuals` (appelée par l'`UserConstructionScript`) lit les 6 clés de catégorie `Silhouette` du DataAsset — `CapsuleRadius`, `CapsuleHalfHeight`, `MeshScale`, `MeshOffsetZ`, `HeadHitboxRadius`, `HeadHitboxHeight` — et le mesh. Elles sont donc visibles **dans l'éditeur sans lancer le jeu**, et une recompilation de `BP_EnemyBase` met à jour tous les ennemis déjà posés.
 
 **Lecture du `DA_EnemyData` au `BeginPlay`.** `EnemyData` : `PDA_EnemyData`, `Instance Editable`, Category `Combat`,
 assignée dans les Class Defaults de chaque enfant (`DA_Enemy_Grunt`/`_Shooter`/`_Tank`).
@@ -163,6 +165,18 @@ Dormant ────────────────────────
    ▲                                   │       Collision ON dans les deux cas → tuable avant son éveil
    └── dist > DetectionRange×Hysteresis ┘  OU dépassé de DeactivateBehindDistance
 ```
+> **Implémenté au J12** (`Systems/Level/BP_LevelManager`, 1 exemplaire posé dans le sandbox).
+> `BeginPlay` : cache le pawn joueur, remplit `RegisteredEnemies` par **un seul**
+> `GetAllActorsOfClass` — c'est son usage *en Tick* que `06_CONVENTIONS §4.5` interdit, pas son
+> usage à l'initialisation — puis arme le timer. `ScanEnemies` fait `DistSquared` sans racine,
+> applique l'hystérésis, le rejet arrière par `Dot(PlayerVelocity, Enemy − Player) < 0` et le
+> budget `Enemy_MaxEngagedSimultaneous`.
+> **Ce que « Engaged » fait aujourd'hui** : `BP_EnemyBase.SetEngaged(bool)` active ou coupe le
+> **tick du composant mesh** — donc l'évaluation d'animation. C'est un effet réel et mesurable dès
+> maintenant ; la FSM du J13 se branchera dessus. ⏳ **La LOS (`LineTraceByChannel` plafonné par
+> `MaxLOSTracesPerScan` en round-robin) n'est PAS implémentée** : sans ennemi qui attaque, elle ne
+> changerait rien d'observable et serait le piège `12_PIEGES §6.24`. Elle vient avec le J13.
+
 `BP_LevelManager` tient `RegisteredEnemies` + un timer à `EnemyScan_Rate` (`§13`) :
 ```
 ScanEnemies()   ← timer ; jamais de Tick ni de GetAllActorsOfClass
@@ -218,6 +232,12 @@ Dormant ─▶ Acquire ─▶ Telegraph ─▶ Fire ─▶ Recover ─┐
              │  └─ interruption si touché (§7)       │  (AttackCooldown)
              └──────────────────────────────────────┘
 ```
+**Clips disponibles depuis le 2026-08-21** (`Art_Source/Shooter/`, tous sur place, 30 fps) :
+`A_Shooter_Idle` (60 f) pour `Dormant` et `Acquire` · **`A_Shooter_StrafeL` / `_StrafeR`** (32 f) pour le
+repositionnement latéral d'`Acquire` · `A_Shooter_Telegraph` (24 f) · `_Fire` (10 f) · `_Recover` (18 f).
+Le canon reste en **position basse-prête** dans l'idle et le strafe : **braquer, c'est `Telegraph`** —
+s'il visait déjà pendant `Acquire`, le télégraphe ne voudrait plus rien dire.
+
 - `Acquire` : **ne se déplace pas** (repositionnement latéral court seulement si la LOS est perdue). Rotation limitée à
   `ShooterTurnRate` **[À CALIBRER]** : il ne peut pas suivre un joueur qui le contourne à 3000 uu/s. **C'est voulu.**
 - `Telegraph` : `Shooter_TelegraphTime` (`§13`) — laser de visée fin **à cœur foncé** (§2.1 : un trait purement lumineux
@@ -243,7 +263,24 @@ simplement**. Construction imposée, en trois couches :
 Un projectile qui « disparaît » en playtest se corrige en assombrissant le **noyau**, jamais en montant
 l'intensité du halo : sur fond clair, monter l'émissif délave et aggrave le problème.
 
-**Prédiction de tir (lead) : NON.** Il tire vers la position du joueur **à l'instant du tir** ; le champ
+> 🔄 **RENVERSÉ PAR LOUIS AU J13 (2026-08-21), manche en main.** *« rajoute un petit algo de
+> prédiction de mouvement pour anticiper un peu où le joueur va aller […] je veux un vrai challenge,
+> que ce ne soit pas trop simple de les esquiver. »* La prédiction est **implémentée et active** :
+>
+> - clé **`AimLeadFactor`** dans `PDA_EnemyData`, donc **per-archétype** — Shooter **0.85**, Grunt **0.45**
+> - `BP_EnemyBase.ComputeAim()` vise `PosJoueur + VitesseJoueur × AimLeadFactor × tempsDeVol`,
+>   avec `tempsDeVol = distance / (ProjectileSpeed sinon ChargeSpeed)`
+> - **la visée passe en 3D** : `AimDirection` porte le Z. Le Shooter ne touchait qu'à l'horizontale,
+>   un joueur en hauteur ou en contrebas était **intouchable**. `AttackDirection` reste **aplatie** —
+>   un Grunt qui charge vers le ciel n'aurait aucun sens
+> - le **Grunt** fige sa visée à l'entrée du windup (elle reste esquivable au pas de côté) ;
+>   le **Shooter** la recalcule **à l'instant du tir**
+>
+> **`AimLeadFactor = 0` restaure exactement le comportement décrit ci-dessous**, sans toucher au code.
+> Le texte d'origine est conservé et non supprimé : son raisonnement reste valable, c'est un
+> arbitrage de game feel tranché au playtest, pas une erreur de conception corrigée.
+
+~~**Prédiction de tir (lead) : NON.**~~ Il tire vers la position du joueur **à l'instant du tir** ; le champ
 `Projectile_LeadFactor` (`§13`) vaut **0 au MVP**. Trois raisons : (1) un impact coûte
 **−45 % de vitesse** (`§10`) — une punition de cette taille infligée par un tir à visée corrigée serait de la taxe, pas du
 gameplay ; (2) sans lead, le projectile est un **objet posé sur une trajectoire**, qu'on esquive en changeant de ligne
@@ -271,6 +308,13 @@ Dormant ─▶ Advance ─▶ SlamWindup ─▶ Slam ─┐   Advance : marche l
               ▲                            │   jamais de repath agressif
               └────────────────────────────┘   (AttackCooldown)
 ```
+**Clips disponibles depuis le 2026-08-21** (`Art_Source/Tank/`, tous sur place, 30 fps) :
+`A_Tank_Idle` (72 f — **2,4 s, le cycle le plus lent du jeu**) pour `Dormant` · **`A_Tank_Walk`** (48 f)
+pour `Advance` · `A_Tank_SlamWindup` (36 f) · `_Slam` (14 f) · `_Stagger` (24 f).
+**Il n'a pas de clip de course, et il n'en aura pas** (`SPEC_ART_DIRECTION §9.3` : *« ne court jamais »*).
+⚠️ **Sa marche implique 136 uu/s au sol contre `MoveSpeed 250`** — à réconcilier avant de brancher le
+blendspace, sinon les pieds patinent. Les trois leviers sont dans `07_TUNING §13`.
+
 - `SlamWindup` : `TankWindupTime` **[À CALIBRER]**, le plus long télégraphe du jeu — bras levés + décalque/anneau au sol
   marquant la zone d'impact **avant** le coup.
 - `Slam` : AoE au sol, `AttackDamage` + **−60 %** de vitesse (`§10`, ligne melee).
@@ -302,33 +346,96 @@ un mur obligatoire** : s'il bloque le seul passage, il n'impose plus une décisi
 **Règle** : le feedback de hit doit être lisible **en périphérie**. Si Louis doit regarder l'ennemi pour savoir qu'il l'a
 touché, le feedback a échoué.
 
-## 8. Mort
+## 8. Mort — ragdoll **puis** dissolve  🔄 *révisé le 2026-08-21 (`11_ARBITRAGES D67`)*
 
-**Décision : dissolve, pas de ragdoll.**
+> La version d'origine de cette section disait *« dissolve, pas de ragdoll »*. **Louis a tranché
+> l'inverse le 2026-08-21** : le corps part en ragdoll, puis se dissout. Le raisonnement complet et
+> les contreparties payées sont dans `11_ARBITRAGES D5` (révisée). Ici : ce que fait le code.
 
-| | Ragdoll | **Dissolve (retenu)** |
-|---|---|---|
-| Assets | 1 `PHYS_Enemy_*` par archétype à régler | aucun |
-| Coût | simulation physique × N cadavres | 1 scalaire animé |
-| Arène | corps qui traînent = bruit visuel + collisions parasites à 3000 uu/s | scène propre en < 1 s |
-| Style toon low-poly | ragdoll mou = anti-toon | dissolve émissif = raccord direct avec la DA |
-| Timing | imprévisible | déterministe, cadençable au frame près |
+> ✅ **`PHYS_Enemy_Grunt`** — **16 corps, 15 contraintes**, généré
+> automatiquement le 2026-08-21 (J12bis) et validé en jeu par Louis. Ses limites angulaires sont
+> par **type d'articulation** (`07_TUNING §13`), pas uniformes.
+>
+> ⚠️ **Toutes ses valeurs se saisissent en uu**, comme partout ailleurs dans le projet.
+> ~~`PHYS_Enemy_Grunt` se saisit en unités d'os~~ — c'était vrai **une seule journée** (J12), le
+> temps de contourner une échelle de ~100 sur les os venant d'un réglage d'export FBX
+> (`12_PIEGES §5.80/§5.84`). Le squelette est réparé depuis, et **la génération automatique
+> remarche** : elle rend 11 rayons distincts là où elle rendait `0.505` partout.
+> La version saisie en unités d'os (21 corps) a été **supprimée** le soir même : elle n'aurait
+> servi qu'à faire croire que les valeurs de physique se saisissent autrement qu'en uu.
+>
+> Vaut pour le Shooter et le Tank, qui partagent `SKEL_Enemy_Humanoid` : ils héritent de la
+> réparation, mais leurs 6 clips d'animation **n'ont jamais été exportés** (J13).
 
-**`M_Toon_Enemy`** expose `DissolveAmount` (0→1) + masque de bruit + bord émissif — c'est **ce matériau-là** qui porte le
-paramètre, pas `M_Toon_Base` ni un `M_VFX_Dissolve` séparé. `Die()` lance une Timeline sur `MID_Body` pendant
-`Death_DissolveDuration` (`§13`). **`Corpse_LifeSpan` n'existe plus** : `Death_DissolveDuration` est le seul délai entre
-la mort et le `DestroyActor`.
+**Deux temps, deux clés** (`§13`, toutes deux dans `PDA_EnemyData` donc **per-archétype**) :
+`Death_RagdollDuration` (1.5 s) puis `Death_DissolveDuration` (0.5 s). `Death_RagdollDuration = 0`
+rend exactement le comportement d'avant, sans toucher un Blueprint.
+
+**`M_Toon_Enemy`** (`Art/Materials/Master/`, créé au J12) expose `DissolveAmount` (0→1), un bruit
+procédural et un **bord émissif** — c'est **ce matériau-là** qui porte le paramètre. Blend `Masked`,
+`OpacityMaskClipValue = 0.3333`, `bUsedWithSkeletalMesh`. Les 3 `MI_Enemy_*` en héritent (leurs
+5 overrides ont survécu au reparentage, vérifié valeur par valeur).
+`Mask = Noise + 1 − 2 × DissolveAmount` : à `0` le masque vaut ≥ 1 partout (opaque), à `1` il vaut
+≤ 0 partout (disparu). Le bord glow là où le masque frôle le seuil de clip.
+
 ```
-Die(Info) : bIsDead = true · Dormant + UnPossess + StopMovement
-  Capsule.SetCollisionEnabled(NoCollision)   ← T+0 : plus aucun cadavre percutable
-  NotifyScoreEvent (BPI_ScoreEvent → GS_Overdrive) : ScoreBase + bonus headshot / wall slam (§14) ;
-     E_StyleEvent Kill | Headshot | MeleeKill | WallSlamKill | SlideKill | AirKill
-  DeathVFX + DeathSFX · Timeline Dissolve 0→1 (Death_DissolveDuration) → DestroyActor()
+Die(Info) : si bIsDead → return                    ← garde anti double-kill
+  bIsDead = true
+  DeathVelocity = GetVelocity()                    ← AVANT tout arret (voir l'encadre)
+  DeathSFX a T+0                                   ← on sait qu'on a tue tout de suite
+  Capsule.SetCollisionEnabled(NoCollision)
+  HeadHitbox.SetCollisionEnabled(NoCollision)      ← plus aucun cadavre tracable
+  CMC.StopMovementImmediately() + DisableMovement()
+  Mesh.SetCollisionProfileName("Ragdoll")          ← preset moteur : Pawn = Ignore
+  Mesh.SetCollisionResponseToChannel(Weapon, Ignore)  ← sinon le cadavre MANGE les tirs
+  Mesh.SetSimulatePhysics(true)
+  Mesh.SetAllPhysicsLinearVelocity(DeathVelocity)  ← le ragdoll herite du vol
+  SetTimer(StartDissolve, Death_RagdollDuration)
+
+StartDissolve() : DissolveElapsed = 0 · bDissolving = true · SetActorTickEnabled(true)
+UpdateDissolve(dt) : si !bDissolving → SetActorTickEnabled(false) + return   ← auto-extinction
+  a = clamp(DissolveElapsed / Death_DissolveDuration, 0, 1)
+  Mesh.SetScalarParameterValueOnMaterials("DissolveAmount", a)   ← cree les MID lui-meme
+  si a >= 1 → DestroyActor()
 ```
-**Le score part avant le VFX** (si une frame saute, on ne perd jamais un kill) · **`bIsDead` empêche le double comptage**
-: laser + wall slam simultanés = 1 kill, type retenu = le premier reçu · **pas de pooling** (`05_ARCHITECTURE §6`),
-ennemis pré-placés et jamais re-spawnés · **timing perçu** : la mort est validée par le son + le flash **avant** la fin du
-dissolve — on n'attend jamais la fin d'une animation pour savoir qu'on a tué.
+
+> ⚠️ **`DeathVelocity` est une variable, pas un nœud pur — et c'est le cœur de la mécanique.**
+> `GetVelocity` est **pur** : le Blueprint le réévalue **au point d'usage**, donc *après*
+> `StopMovementImmediately`, donc à **zéro** (`12_PIEGES §5.63`). Le ragdoll serait tombé sur place
+> au lieu de finir sa parabole — c'est-à-dire que le wall slam, la meilleure sensation du jeu,
+> aurait perdu son impact. La vélocité est donc **capturée dans une variable** en 2ᵉ instruction.
+
+> ⚠️ **Le Tick s'éteint tout seul.** Un acteur déjà posé ignore `bStartWithTickEnabled` du CDO
+> (`12_PIEGES §5.75`) : c'est donc `UpdateDissolve` lui-même qui coupe le Tick au premier passage,
+> et `StartDissolve` qui le rallume. Coût total : **1 tick par ennemi et par partie**, ce qui tient
+> le budget « 0 Tick actif » de `§3`.
+
+**`D70` — un knockback reçu par un mort pousse le ragdoll.** `BPC_Melee` appelle `ApplyDamage`
+**puis** `ApplyKnockback` (§2) : si le coup tue, le CMC est déjà en `DisableMovement` et
+`LaunchCharacter` ne fait plus rien. `BP_EnemyBase.EventApplyKnockback` teste donc `bIsDead` et
+route vers `Mesh.AddImpulse(Impulse, "pelvis", bVelChange = true)`.
+**`BPC_KnockbackReceiver` n'est pas modifié** — il a été validé manche en main au J11.
+
+**Ce qui n'a pas changé** · **`bIsDead` empêche le double comptage** : laser + wall slam simultanés
+= 1 kill, type retenu = le premier reçu · **pas de pooling** (`05_ARCHITECTURE §6`), ennemis
+pré-placés et jamais re-spawnés · **timing perçu** : la mort est validée par le son **à T+0**, on
+n'attend jamais la fin d'une animation pour savoir qu'on a tué.
+
+**Notification de score — implémentée au J12, par appel direct et non par interface.**
+`Die()` appelle `NotifyKillScore()`, qui caste le GameState et appelle
+`GS_Overdrive.AddKillScore(Points)` → `TotalScore += Points`, `KillCount += 1`.
+
+> **Écart assumé vs `05_ARCHITECTURE §4`** (qui prescrit `BPI_ScoreEvent`). Aucun outil ne crée une
+> Blueprint Interface ni ne fait implémenter une interface (`12_PIEGES §5.16`) : la respecter aurait
+> reporté la fonctionnalité à un geste manuel de Louis. Le cast est isolé dans `NotifyKillScore`,
+> donc **basculer sur l'interface le jour où elle existe ne touche qu'une fonction de 6 nœuds**.
+> Le cast est isolé pour une seconde raison, technique : un nœud de `Cast` termine le flux exec du
+> DSL (`12_PIEGES §2.30`).
+>
+> ⏳ **Les bonus headshot (+50 %) et wall slam (+30 %) de `§14` ne sont pas appliqués** : ils
+> demandent une comparaison d'enum sur `S_DamageInfo.Type` que le DSL ne sait pas écrire, et ils
+> appartiennent au calcul de score du **J18**. Le J12 livre le **comptage** : `ScoreBase` par kill.
+> `E_StyleEvent` (`11_ARBITRAGES D69`) rejoint au J18 avec `BPC_StyleMeter`.
 
 ## 9. `BPC_KnockbackReceiver`
 

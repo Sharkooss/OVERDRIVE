@@ -199,10 +199,12 @@ Content/OVERDRIVE/
 │  ├─ Meshes/{Modules,Props,Dev}
 │  ├─ Textures/ Decals/ PostProcess/ Lighting/
 ├─ VFX/            Niagara/ Materials/ Textures/ Meshes/
-├─ Audio/          SFX/{Movement,Combat,Enemy,UI}  Music/  MetaSounds/  Mix/
+├─ Audio/          SFX/{Movement,Combat,Enemy,UI,Boss}  Music/  MetaSounds/  Mix/
 ├─ UI/             HUD/ Menus/ Results/ Loot/ Common/ Fonts/
 └─ Dev/            Debug/ Sandbox/   ← jetable, jamais référencé par du contenu final
 ```
+
+> **`SFX/Boss/` — décision 2026-08-22.** La liste ne comportait que quatre familles, or `SPEC_AUDIO §2.5` catalogue les sons de boss dans une section à part. Ils vont dans `SFX/Boss/`, pas dans `SFX/Enemy/` : la règle de coupe R5 place le boss en fin de liste, et mélanger ses sons à ceux des ennemis ordinaires rendrait illisible la question « qu'est-ce que je peux couper ».
 
 **Règle** : si un asset est utilisé par 2 domaines ou plus, il monte d'un cran
 (ex. un mesh utilisé par Grunt et Tank va dans `Enemies/Shared/`).
@@ -255,6 +257,33 @@ Art_Source/                    ← racine du projet, à côté de Content/
 
 L'asset importé, lui, suit §5 (ex. `SM_Weapon_LaserPistol.fbx` → `Content/OVERDRIVE/Player/Meshes/`).
 
+> ⚠️ **Exception opérationnelle : le FBX transite par `Content/` le temps de l'import.**
+> Le workflow d'import de Louis s'appuie sur la **détection automatique d'UE** — déposer un fichier
+> dans un sous-dossier de `Content/` fait apparaître une popup *« import these files? »*, qui
+> laisse choisir le squelette et les options. C'est ce qui explique les 6 `.fbx` présents dans
+> `Content/OVERDRIVE/Enemies/Grunt/` et `/Shared/` depuis le 2026-08-20.
+>
+> **La règle reste vraie, elle se lit juste en deux temps** : la **source de vérité** est dans
+> `Art_Source/` et n'en bouge jamais ; la copie déposée dans `Content/` est un **véhicule
+> d'import**, à supprimer une fois l'asset créé. Un `.fbx` qui reste dans `Content/` après import
+> n'a plus aucune fonction — il double le poids du dépôt (LFS) et pollue le Content Browser.
+>
+> ✅ **Dette soldée le 2026-08-21** : les **18** `.fbx` qui traînaient dans `Content/` (6 du Grunt,
+> 7 du Shooter, 5 du Tank) sont supprimés. **Contrôle fait avant la suppression, pas après** :
+> chaque fichier retiré a été vérifié présent dans `Art_Source/`, et les 16 assets importés ont été
+> confirmés **sur le disque** — pas via `is_dirty`, qui a déjà menti sur ce projet (`12_PIEGES §5.77`).
+> Relecture après coup : les 3 meshes rendent toujours leurs dimensions, leur Physics Asset et leurs
+> slots ; les animations pointent toujours sur `SKEL_Enemy_Humanoid`.
+>
+> ⚠️ **Conséquence assumée** : le bouton `Reimport` de ces assets pointe vers un fichier disparu.
+> Sans importance — `12_PIEGES §5.86` a établi que **`Reimport With New File` est de toute façon
+> le seul chemin fiable**, et il demande le fichier explicitement.
+>
+> **Le meilleur chemin, quand l'outillage le permet** : importer *directement depuis* `Art_Source`
+> (`SkeletalMeshTools.import_file`), sans jamais rien déposer dans `Content/`. C'est ce qui a été
+> fait pour `SK_Enemy_Tank`. La popup ne reste nécessaire que pour les **FBX d'animation seule**,
+> qu'aucun outil ne sait importer (`§5.52`).
+
 ### Réglages d'export FBX pour UE (Blender)
 
 > **Cette table fait foi.** `SPEC_ART_DIRECTION §6` doit s'y conformer — en cas de divergence,
@@ -264,12 +293,40 @@ L'asset importé, lui, suit §5 (ex. `SM_Weapon_LaserPistol.fbx` → `Content/OV
 |---|---|
 | Orientation modèle | canon / avant vers **−Y**, up **+Z** → devient **+X / +Z** dans UE |
 | `axis_forward` / `axis_up` | `-Z` / `Y` |
-| `apply_unit_scale` | `True`, `global_scale` 1.0, `apply_scale_options` `FBX_SCALE_NONE` |
+| `apply_unit_scale` | `True`, `global_scale` 1.0 |
+| `apply_scale_options` | static mesh : `FBX_SCALE_NONE` · **skeletal / anim : `FBX_SCALE_ALL`** — ⚠️ encadré ci-dessous |
+| Unités du `.blend` | static mesh : `scale_length = 1.0` (1 unité = 1 m) · **skeletal : `scale_length = 0.01` (1 unité = 1 uu)** |
 | `bake_space_transform` | `False` |
 | `mesh_smooth_type` | `FACE` · `use_tspace` `True` · `use_triangles` `True` |
-| `object_types` | `{MESH, EMPTY}` — les empties `SOCKET_<Nom>` parentés au mesh deviennent des sockets UE `<Nom>` |
+| `object_types` | static mesh : `{MESH, EMPTY}` — les empties `SOCKET_<Nom>` parentés au mesh deviennent des sockets UE `<Nom>` · **skeletal : `{MESH, ARMATURE}`** · **clip d'anim : `{ARMATURE}` seule, un fichier par action** |
+| `add_leaf_bones` | `False` (skeletal / anim) — sinon UE voit des os fantômes en bout de chaîne |
+
+> ⚠️ **La règle qui explique les deux lignes ci-dessus, en une phrase :**
+> **UE 5.8 (Interchange) applique le `Lcl Scaling` des nœuds et IGNORE le `UnitScaleFactor`.**
+> Tout découle de là (`12_PIEGES §5.80` et `§5.84`) :
+>
+> - **Static mesh** → `FBX_SCALE_NONE`. Le facteur m→cm part sur le nœud de l'objet, UE l'applique
+>   et le cuit dans les vertices. Correct, et **c'est ce qui tourne depuis le J1 : ne pas y toucher.**
+> - **Skeletal** → `FBX_SCALE_NONE` est un piège. Le nœud de l'objet Armature **devient un os** et
+>   emporte `scale = 100` : le mesh s'affiche juste (le skinning compense) mais **toute la physique
+>   travaille en espace d'os** et voit le personnage 100× trop petit.
+> - **Skeletal** → `FBX_SCALE_ALL` seul ne suffit pas non plus : il déplace le facteur vers
+>   `UnitScaleFactor`, qu'UE ignore — le mesh arrive alors **100× trop petit**.
+>
+> **La seule combinaison juste pour un skeletal : les nombres du FBX sont déjà des uu.**
+> On y arrive en posant `scale_length = 0.01` dans le `.blend` (Blender affiche toujours des mètres,
+> mais stocke des centimètres) puis en exportant en `FBX_SCALE_ALL`. Le fichier obtenu porte
+> `UnitScaleFactor = 1`, **aucun** nœud à échelle non unitaire, et des translations d'os en uu
+> (`pelvis = 188`). Il s'importe juste quel que soit le réglage d'import.
+>
+> **Contrôle sans ouvrir ni Blender ni UE** : `python Art_Source/Tools/fbx_probe.py <fichier.fbx>`.
+> Un skeletal correct affiche `UnitScaleFactor = 1.0`, **zéro nœud à échelle non unitaire**, et des
+> translations d'os de l'ordre de la centaine. Si `pelvis` vaut `0.94`, le fichier est en mètres.
 
 **Unités** : 1 m Blender = 100 uu UE = 100 cm. Un asset de 0,288 m mesure donc 28,8 uu.
+**Un personnage se modélise à sa taille de jeu** — le Grunt fait 3,60 m dans Blender pour 360 uu
+en jeu, avec `RelativeScale3D = 1` sur son `SkeletalMeshComponent`. Une échelle de composant ≠ 1
+se cumule avec celle du squelette et casse la mise en place du ragdoll (`12_PIEGES §5.78`).
 
 ---
 
