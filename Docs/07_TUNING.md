@@ -757,8 +757,32 @@ de validation, pas le chiffre.
 | `MaxLOSTracesPerScan` | 6 | — | À CALIBRER | budget de traces de ligne de vue par passe de scan, réparti en round-robin |
 | `DeactivateBehindDistance` | 6000 | uu | À CALIBRER | au-delà et **derrière** le joueur, l'ennemi est désactivé (`BP_EnemyActivationVolume`) |
 | `Enemy_MaxEngagedSimultaneous` | 8 | — | À CALIBRER | budget CPU IA |
-| `Grunt_ChargeWindup` | 0.4 | s | À CALIBRER | télégraphe de la charge |
-| `Grunt_RepathRate` | 0.4 | s | À CALIBRER | fréquence de recalcul du chemin (timer, jamais Tick) |
+| `Grunt_ChargeWindup` | **0.32** | s | À CALIBRER | télégraphe de la charge. **0.5 → 0.32 au J13** : *« beaucoup trop simple à esquiver »* |
+| `Grunt_ChargeSpeed` | **2800** | uu/s | À CALIBRER | *(neuf au J13)* vitesse de la charge. Avec `Grunt_ChargeDuration` elle parcourt **980 uu** pour un déclenchement à **700** — elle **dépasse le joueur de 280 uu**, ce qui rend l'esquive latérale payante sans la rendre gratuite |
+| `Grunt_ChargeDuration` | **0.35** | s | À CALIBRER | *(neuf au J13)* durée pendant laquelle la charge pousse. Au-delà, `Recover` |
+| `Enemy_AttackRecoverTime` | Grunt **0.45** · Shooter **0.25** · Tank 0.8 | s | À CALIBRER | *(neuf au J13)* temps mort après l'attaque. C'est **la fenêtre de punition** : c'est là qu'on tue un Grunt qui vient de rater sa charge. Raccourcie au J13 en même temps que le reste |
+| `AimLeadFactor` | Grunt **0.45** · Shooter **0.85** | — | À CALIBRER | *(neuf au J13)* **prédiction de mouvement.** Vise `PosJoueur + VitesseJoueur × facteur × tempsDeVol`. **`0` = tir sur la position courante**, ce que prescrivait `SPEC_ENEMIES §5` avant que Louis ne le renverse au playtest. C'est **le** curseur de difficulté d'esquive : au-dessus de ~1.0 l'ennemi sur-anticipe et devient paradoxalement plus facile |
+
+> **Retune de réactivité du J13**, après playtest : *« beaucoup trop simple à esquiver pour les deux,
+> ils ne sont pas assez réactifs au vu de la speed qu'on va avoir. »*
+>
+> | Clé | Grunt | Shooter |
+> |---|---|---|
+> | `MoveSpeed` | 550 → **700** | 350 *(ne se déplace plus, cf. ci-dessous)* |
+> | `AttackRange` | 200 → 650 → **700** | **4000** |
+> | Windup | 0.4 → 0.5 → **0.32** | 0.5 → **0.30** |
+> | `AttackCooldown` | 1.5 → **0.9** | 2.2 → **1.1** |
+> | `Projectile_Speed` | — | 2200 → **5000** |
+>
+> **Le Shooter ne s'approche plus** : `UpdateAI` ne déplace l'ennemi que si `dist > AttackRange`.
+> Avec 4000 uu de portée il tire de loin, ce qui est son fantasme (`SPEC_ENEMIES §5`, la mine spatiale).
+> Le Grunt est inchangé par cette garde — il attaque de toute façon dès qu'il entre en portée.
+>
+> ⚠️ **Fenêtre d'esquive du Shooter** : `4000 / 5000 − 0.30 = 0.50 s`. C'est **au-dessus** du seuil
+> de `SPEC_ENEMIES §5` (`≥ 0.35 s`), mais la prédiction rend l'esquive **directionnelle** — courir
+> tout droit ne suffit plus, il faut casser sa ligne. Si ça devient injuste, **baisser
+> `AimLeadFactor` avant de toucher à `Projectile_Speed`**.
+| `Grunt_RepathRate` | 0.4 | s | À CALIBRER | ⚠️ **sans code au J13** : le sandbox n'a **aucun NavMesh** (mesuré — `find_actors` ne rend qu'`AbstractNavData-Default`), donc `MoveToActor` ne ferait rien, en silence (`§6.24`). Le Grunt chasse **en ligne droite** ; la clé reprend son sens quand le NavMesh arrivera avec le level design (J15) |
 | `Shooter_TelegraphTime` | 0.5 | s | À CALIBRER | pré-tir visible |
 | `Shooter_TurnRate` | 180 | °/s | À CALIBRER | vitesse de rotation vers le joueur — assez lente pour qu'un strafe rapide la prenne à défaut |
 | `Tank_WindupTime` | 0.8 | s | À CALIBRER | télégraphe de l'attaque lourde, le plus long des 3 archétypes |

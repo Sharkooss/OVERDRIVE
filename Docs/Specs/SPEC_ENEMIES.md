@@ -263,7 +263,24 @@ simplement**. Construction imposée, en trois couches :
 Un projectile qui « disparaît » en playtest se corrige en assombrissant le **noyau**, jamais en montant
 l'intensité du halo : sur fond clair, monter l'émissif délave et aggrave le problème.
 
-**Prédiction de tir (lead) : NON.** Il tire vers la position du joueur **à l'instant du tir** ; le champ
+> 🔄 **RENVERSÉ PAR LOUIS AU J13 (2026-08-21), manche en main.** *« rajoute un petit algo de
+> prédiction de mouvement pour anticiper un peu où le joueur va aller […] je veux un vrai challenge,
+> que ce ne soit pas trop simple de les esquiver. »* La prédiction est **implémentée et active** :
+>
+> - clé **`AimLeadFactor`** dans `PDA_EnemyData`, donc **per-archétype** — Shooter **0.85**, Grunt **0.45**
+> - `BP_EnemyBase.ComputeAim()` vise `PosJoueur + VitesseJoueur × AimLeadFactor × tempsDeVol`,
+>   avec `tempsDeVol = distance / (ProjectileSpeed sinon ChargeSpeed)`
+> - **la visée passe en 3D** : `AimDirection` porte le Z. Le Shooter ne touchait qu'à l'horizontale,
+>   un joueur en hauteur ou en contrebas était **intouchable**. `AttackDirection` reste **aplatie** —
+>   un Grunt qui charge vers le ciel n'aurait aucun sens
+> - le **Grunt** fige sa visée à l'entrée du windup (elle reste esquivable au pas de côté) ;
+>   le **Shooter** la recalcule **à l'instant du tir**
+>
+> **`AimLeadFactor = 0` restaure exactement le comportement décrit ci-dessous**, sans toucher au code.
+> Le texte d'origine est conservé et non supprimé : son raisonnement reste valable, c'est un
+> arbitrage de game feel tranché au playtest, pas une erreur de conception corrigée.
+
+~~**Prédiction de tir (lead) : NON.**~~ Il tire vers la position du joueur **à l'instant du tir** ; le champ
 `Projectile_LeadFactor` (`§13`) vaut **0 au MVP**. Trois raisons : (1) un impact coûte
 **−45 % de vitesse** (`§10`) — une punition de cette taille infligée par un tir à visée corrigée serait de la taxe, pas du
 gameplay ; (2) sans lead, le projectile est un **objet posé sur une trajectoire**, qu'on esquive en changeant de ligne

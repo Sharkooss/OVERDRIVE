@@ -40,6 +40,36 @@
 ### `E_DamageType`
 `Laser` · `LaserHeadshot` · `Melee` · `WallSlam` · `EnemyProjectile` · `EnemyMelee` · `Environment`
 
+### `E_EnemyState`
+`Dormant` · `Engaged` · `Windup` · `Attack` · `Recover` · `Dead`
+
+> **Ajouté au J13 (2026-08-21).** Ce document listait 13 enums et **aucun état d'ennemi** — un trou,
+> pas une omission volontaire. Décision proposée puis signalée à Louis (`CLAUDE.md §5`), enum saisi
+> **à la main par lui** (`12_PIEGES §5.2`).
+>
+> **Un seul enum générique pour les 3 archétypes**, plutôt qu'un enum par ennemi (15 entrées) :
+>
+> | Entrée | Grunt (`SPEC_ENEMIES §4`) | Shooter (`§5`) | Tank (`§6`) |
+> |---|---|---|---|
+> | `Dormant` | hors portée | hors portée | hors portée |
+> | `Engaged` | `Chase` | `Acquire` | `Advance` |
+> | `Windup` | `ChargeWindup` | `Telegraph` | `SlamWindup` |
+> | `Attack` | `Charge` | `Fire` | `Slam` |
+> | `Recover` | `ChargeRecover` | `Recover` | `Stagger` |
+> | `Dead` | — | — | — |
+>
+> C'est ce qui permet à **un seul driver de FSM dans `BP_EnemyBase`** de servir les trois : seule
+> l'attaque diffère d'un archétype à l'autre, et c'est elle que chacun surcharge.
+>
+> ⚠️ **Les libellés n'ont pas pu être vérifiés par outil** — ni `Names` ni `DisplayNameMap` ne sont
+> lisibles sur un `UserDefinedEnum` (mesuré au J13, même famille que `§5.2`). Ils se vérifient
+> **en jeu**, par la recette de `12_PIEGES §5.89` : un pin d'enum accepte un libellé lisible sans
+> lever d'erreur et stocke `NewEnumerator0`.
+>
+> ⚠️ **Emplacement** : `Data/Enums/`, comme les 13 autres. Il a d'abord été créé dans
+> `Core/Enums/` **sur une consigne erronée de ma part**, et déplacé le jour même — Louis avait
+> repéré l'anomalie avant moi.
+
 ### `E_StyleEvent`
 `Kill` · `Headshot` · `MeleeKill` · `WallSlamKill` · `SlideKill` · `AirKill` ·
 `WallRideTick` · `Dash` · `HighSpeedTick` · `TookDamage` · `Idle` · `Death`

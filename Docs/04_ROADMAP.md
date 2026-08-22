@@ -1057,10 +1057,90 @@ Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué · `[
       → Contrôlés : coudes et genoux dans le bon sens (`§5.48`), boucles fermées au bit,
       contact au sol **exact sur les deux idles** et plus serré que `A_Enemy_Walk` sur la marche.
       → ⚠️ **`A_Tank_Walk` implique 136 uu/s contre `MoveSpeed 250`** — arbitrage dans `07_TUNING §13`.
-- [ ] `BP_Enemy_Grunt` + FSM
-- [ ] `BP_Enemy_Shooter` + StateTree + `BP_EnemyProjectile`
-- [ ] `DA_Enemy_Grunt`, `DA_Enemy_Shooter`
-- [ ] **Test** : un projectile est évitable à 3000 uu/s (Test 5)
+- [~] **`BP_Enemy_Grunt` + FSM** — *écrite, câblée, compilée ; **jamais exécutée***
+      (cf. `Docs/Journal/2026-08-21_J13_FSM_Grunt.md`)
+      → **`E_EnemyState`** — 6 entrées **génériques pour les 3 archétypes**
+      (`Dormant · Engaged · Windup · Attack · Recover · Dead`), saisi à la main par Louis (`§5.2`).
+      Créé dans `Core/Enums/` **sur une consigne erronée de ma part**, déplacé vers `Data/Enums/`
+      le jour même : **c'est Louis qui a repéré l'anomalie.**
+      → **`BP_EnemyBase.UpdateAI(DeltaSeconds)`**, 73 nœuds, **un seul** `SwitchEnum` :
+      `Engaged` (ligne droite) → `Windup` 0.4 s **figé**, direction **mémorisée à l'entrée** →
+      `Attack` `LaunchCharacter` 1800 uu/s **sans correction** (on esquive latéralement) →
+      `Recover` 0.5 s, la fenêtre de punition.
+      → Câblée `EventTick → UpdateAI → UpdateDissolve` **par insertion** (`§2.34`), chaîne relue
+      **aux pins** et non au DSL (`§5.71`). Le dissolve du J12 n'a pas été touché.
+      → **`ApplyEngagedAI`** — fonction **neuve** appelée en queue de `SetEngaged`, qui contient des
+      accesseurs de variables et ne devait donc pas être réécrite (`§5.71`). Elle allume le tick,
+      pose `CurrentState` et assigne `AttackTarget`. Garde `IsDead → return` en première ligne :
+      sans elle, un désengagement post-mortem couperait le tick **pendant le dissolve**.
+      → 💀 **`bStartWithTickEnabled` était à `false`** — le tick n'était allumé que par `Die()` pour
+      le dissolve (J12). `UpdateAI` était branchée sur un événement **qui ne part jamais** : Grunt
+      immobile, FSM correcte, et un diagnostic qui serait allé chercher le bug au mauvais endroit.
+      **Trouvé par mesure AVANT le playtest**, pas après un « ça ne marche pas » — c'est `R12`.
+      → **D71 — le Grunt chasse en ligne droite, pas par `MoveToActor`.** Le sandbox n'a **aucun
+      NavMesh** (mesuré : `find_actors` ne rend qu'`AbstractNavData-Default`) ; un `MoveToActor`
+      n'aurait rien fait, **sans erreur** (`§6.24`). Le pathfinding est une affaire de level design,
+      il revient au J15.
+- [x] `BP_Enemy_Shooter` + ~~StateTree~~ **FSM Blueprint** + `BP_EnemyProjectile`
+      → **`BP_EnemyProjectile`** — composant `Core` (sphère 25 uu) + `FlightDirection` / `Speed` /
+      `Damage` / `SpeedPenaltyPercent`. Vol par **`SphereTraceByChannel` explicite**, pas par sweep :
+      la racine est un `DefaultSceneRoot` sans collision, donc `SetActorLocation(bSweep)` ne balayait
+      **rien** et les projectiles traversaient les murs (`§6.29`).
+      → **`BP_Enemy_Shooter` + `DA_Enemy_Shooter`** (PV 80, portée 4000, cadence 1.1 s, projectile
+      5000 uu/s), 3 acteurs posés. Le Shooter **ne s'approche plus** : `UpdateAI` ne déplace l'ennemi
+      que si `dist > AttackRange`, ce qui sert son fantasme de mine spatiale.
+      → **Visée 3D + prédiction** — `ComputeAim()` vise `PosJoueur + Vitesse × AimLeadFactor × tempsDeVol`.
+      `AimDirection` porte le Z (le Shooter ne touchait qu'à l'horizontale) ; `AttackDirection` reste
+      aplatie pour la charge du Grunt. **Renverse `SPEC_ENEMIES §5`**, sur arbitrage de Louis au
+      playtest — encadré dans la spec, `AimLeadFactor = 0` restaure l'ancien comportement.
+      → **Socket `muzzle`** sur `hand_r`, à `(0,0,0)` : le décalage se fait **dans l'axe de visée en
+      espace monde** (`MuzzleForwardOffset`), pas en local d'os dont l'orientation était inconnue.
+      → **Tir découplé de l'entrée d'état** : `TickAttack` déclenche à `AttackFireDelay` dans
+      l'animation, une seule fois (`bHasFiredThisAttack`).
+- [x] **Sphère de contact du Grunt** — la charge inflige enfin `AttackDamage` + `−60 %` de vitesse
+      (`07_TUNING §10`, melee), rayon `CapsuleRadius + 55`, **une seule touche par charge**.
+      Le mouvement de la charge existait depuis le matin, la sphère jamais : le Grunt traversait
+      le joueur sans effet. Relevé par Louis.
+- [x] **Santé du joueur — hors ligne J13, mais c'est le déblocage du Test 5**
+      → `BPC_Health` ajouté à `BP_PlayerCharacter` (100 pv), `TakeEnemyHit(Damage, Percent, Reason)`
+      qui applique dégâts + `ApplySpeedPenaltyPercent` + `HurtSFX` (slot exposé pour Louis).
+      → 💀 **`ApplySpeedPenaltyPercent` était morte** : elle n'écrivait que la variable
+      `HorizontalSpeed`, jamais la vélocité du CMC. **Exactement la famille `D40` / `AddSpeedGain`** —
+      la punition de `−45 %`, cœur du principe « erreur = perte de vitesse » du GDD, n'aurait rien
+      fait. Réparée sur le motif d'`AddSpeedGain` (J7). Zéro appelant, donc zéro régression.
+      → ⚠️ **Piège d'unité désamorcé au câblage** : `playerSpeedPenaltyPercent` vaut `45`, la fonction
+      calcule `1 − Percent`. Passer 45 brut aurait **inversé la vitesse et l'aurait multipliée par 44**.
+      Division par 100 au point de branchement (`§6.31`).
+      → **`WBP_HealthBar`** (320×22, bas-gauche, `OD_Magenta_Player`, sans panneau conformément à
+      `SPEC_UI_HUD §116`), créée par le joueur au `BeginPlay`.
+      ⚠️ **Dette assumée** : contourne l'architecture `WBP_HUD` de `SPEC_UI_HUD §184` (le HUD est censé
+      être le seul à connaître le joueur) — `WBP_HUD` n'existe pas encore. À recâbler quand il arrivera.
+      → **D72 — pas de `ProjectileMovementComponent`** : aucun outil MCP n'ajoute un composant
+      non-géométrique, et à gravité 0 / homing 0 / vitesse constante (`SPEC_ENEMIES §5`) il
+      n'apporte rien qu'un `SetActorLocation` balayé ne fasse.
+      → **D73 — pas de driver à fonctions surchargées.** Rien ne garantit qu'un outil sache créer
+      une *surcharge* de fonction dans un Blueprint enfant, et le découvrir après avoir tout
+      construit dessus coûterait la session. La distinction passera par **`bAttackIsProjectile`**.
+- [x] `DA_Enemy_Grunt` — **8 clés neuves** sur `PDA_EnemyData` : `AttackWindupTime` `AttackDuration`
+      `AttackRecoverTime` `ChargeSpeed` `ProjectileSpeed/Radius/LifeTime` `bAttackIsProjectile`,
+      toutes **per-archétype**. Valeurs du Grunt posées et **relues** : `0.4 / 0.35 / 0.5 / 1800`.
+      → 🔴 Les 7 premières ont été créées **sans `Instance Editable`** : absentes du DataAsset, donc
+      **ne pilotant rien** (`§6.24`). Trouvé en relisant `DA_Enemy_Grunt` au lieu de faire confiance
+      au `null` d'`add_variable`. Corrigé avant tout usage.
+      → 3 clés neuves documentées `[À CALIBRER]` dans `07_TUNING` : `Grunt_ChargeSpeed`,
+      `Grunt_ChargeDuration`, `Enemy_AttackRecoverTime`.
+- [x] `DA_Enemy_Shooter`
+- [ ] **Test** : un projectile est évitable à 3000 uu/s (Test 5) — **jouable, pas encore joué
+      formellement.** Tout est en place : le Shooter tire, le projectile touche, le joueur perd des
+      PV et 45 % de sa vitesse, la barre le montre.
+- [x] **Validé manche en main par Louis le 2026-08-21** : mouvement, orientation, animations,
+      charge du Grunt, tir du Shooter, impacts, barre de vie. *« ok c'est parfait »*, *« c'est good
+      sur tes modifs »*. Les correctifs de la soirée sont venus de **ses** retours successifs, pas
+      d'une relecture de graphe.
+- [ ] ⚠️ **Sonde d'ordre d'enum obligatoire avant tout playtest** (`§5.89`) : les entrées d'un
+      `UserDefinedEnum` ne se lisent par **aucun outil** (`Names` et `DisplayNameMap` illisibles,
+      mesuré au J13). L'ordre des 6 entrées est **déclaré par Louis, pas prouvé** — une inversion
+      ferait partir la FSM dans le mauvais état **en silence**.
 
 ### J14 — Premier passage de juice
 - [ ] **Dette J8 à solder** : `NS_LaserBeam` (World Space, positions figées à l'émission) remplace la
