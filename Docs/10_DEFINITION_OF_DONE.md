@@ -47,9 +47,9 @@ Supprimer une feature qui ne fonctionne pas n'est pas un échec, c'est la métho
 |---|---|---|---|---|
 | **1** | Le joueur joue 5 minutes sans aucun contenu. Le mouvement est-il amusant ? | Gate S1 | ✅ **OUI** — 5 min jouées par Louis, « sans souci », avec sprint + saut + air strafe seuls | 2026-08-19 (J3) |
 | **2** | Peut-il atteindre une vitesse élevée en maîtrisant plusieurs mécaniques ? | Gate S1 | ✅ **OUI** — validé sur les **6** mécaniques (sprint, saut, air strafe, slide, dash, wall ride) après le retune du momentum à `800 / 0.25` : « tout marche correctement ». *Pic de vitesse non relevé — à chiffrer au premier passage de score (J18).* | 2026-08-19 (J7) |
-| **3** | Est-il plus intéressant de tuer un ennemi en mouvement que de s'arrêter ? | Gate S2 | | |
+| **3** | Est-il plus intéressant de tuer un ennemi en mouvement que de s'arrêter ? | Gate S2 | ✅ **OUI** — validé manche en main par Louis : *« je viens de tester, c'est good pour moi »*. S'arrêter expose à la charge du Grunt (contact 125 uu, −60 % de vitesse) et au tir prédictif du Shooter, qui vise là où on **va**. Rester en mouvement est devenu la position sûre | 2026-08-22 (J13) |
 | **4** | Un headshot procure-t-il une vraie satisfaction ? | Gate S2 | ✅ **OUI** — hitmarker à 3 paliers, hit-stop 0.06 s et `S_Laser_Hit_Head_01` joués manche en main : « c'est good, j'ai testé, ça me convient ». Les trois retours (visuel / temporel / sonore) sont livrés au J10bis + J11 | 2026-08-21 |
-| **5** | Un impact ennemi fait-il réellement *ressentir* une erreur ? | Gate S2 | | |
+| **5** | Un impact ennemi fait-il réellement *ressentir* une erreur ? | Gate S2 | ✅ **OUI** — validé manche en main par Louis. Un impact retire des PV **et casse la vitesse** (−45 % projectile, −60 % charge) : c'est la perte de vitesse qui fait mal, pas la barre. ⚠️ **Validé sans son ni flash écran** — `HurtSFX` est un slot vide et il n'y a ni shake ni feedback visuel plein écran. Le test passe donc **sur la seule mécanique** ; le juice du J14 ne peut que l'améliorer | 2026-08-22 (J13) |
 | **6** | Le joueur comprend-il pourquoi il obtient A plutôt que S ? | Gate S3 | | |
 | **7** | Le loot donne-t-il envie de continuer ? | Gate S3 | | |
 | **8** | Le joueur veut-il **immédiatement** recommencer un niveau pour améliorer son temps ? | Gate S3 | | |
@@ -65,10 +65,26 @@ C'est le seul système dont l'échec justifie de tout arrêter (`Docs/03_SCOPE_L
 > seul air strafe, complété par le slide en pente, le dash et le wall ride.
 > **La semaine 2 (combat) est débloquée.**
 
-**🚦 GATE SEMAINE 2 — le combat**
+**🚦 GATE SEMAINE 2 — le combat** → ✅ **PASSÉE le 2026-08-22**
 Tests 3, 4, 5. Le joueur doit pouvoir enchaîner :
 `courir → tirer → headshot → melee → projeter un ennemi → dash → wall ride → continuer`
 sans que la chaîne se casse.
+
+> **Les trois tests sont validés manche en main.** Test 4 le 2026-08-21 (hitmarker, hit-stop,
+> son de headshot), Tests 3 et 5 le 2026-08-22 une fois les ennemis capables d'attaquer et le
+> joueur capable d'encaisser.
+>
+> **Ce qui a fait basculer la gate** : la boucle est complète dans les deux sens. Avant le J13
+> l'ennemi était une cible immobile — on ne pouvait pas *perdre*. Le Grunt qui charge et le
+> Shooter qui anticipe rendent l'arrêt coûteux, et la perte de vitesse rend l'erreur lisible
+> sans jamais tuer d'un coup (GDD §15).
+>
+> ⚠️ **Passée sans une partie du juice prévu** : `S_Player_Hurt` n'est pas branché (slot vide),
+> il n'y a ni flash écran ni camera shake à l'encaissement, et les 4 boucles audio restent
+> muettes. La gate porte sur la **mécanique**, et Louis l'a jugée suffisante en l'état.
+> Le J14 vient par-dessus, il ne rattrape rien.
+>
+> **La semaine 3 (vertical slice) est débloquée.**
 
 **🚦 GATE SEMAINE 3 — la boucle**
 Tests 6, 7, 8. Le jeu doit se jouer **du début à la fin** : niveau → score → rank → coffre → upgrade → boss.

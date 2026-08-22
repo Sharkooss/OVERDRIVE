@@ -1130,9 +1130,12 @@ Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué · `[
       → 3 clés neuves documentées `[À CALIBRER]` dans `07_TUNING` : `Grunt_ChargeSpeed`,
       `Grunt_ChargeDuration`, `Enemy_AttackRecoverTime`.
 - [x] `DA_Enemy_Shooter`
-- [ ] **Test** : un projectile est évitable à 3000 uu/s (Test 5) — **jouable, pas encore joué
-      formellement.** Tout est en place : le Shooter tire, le projectile touche, le joueur perd des
-      PV et 45 % de sa vitesse, la barre le montre.
+- [x] **Test** : un projectile est évitable à 3000 uu/s (Test 5) → ✅ **VALIDÉ par Louis le
+      2026-08-22**, manche en main : *« je viens de tester, c'est good pour moi »*.
+      → **Tests 3 et 5 validés en même temps**, ce qui fait **passer la 🚦 GATE SEMAINE 2**
+      (`10_DEFINITION_OF_DONE §3`). La semaine 3 est débloquée.
+      → ⚠️ Gate passée **sans une partie du juice** : `HurtSFX` non branché, ni flash ni shake à
+      l'encaissement. Elle porte sur la mécanique ; le J14 vient par-dessus.
 - [x] **Validé manche en main par Louis le 2026-08-21** : mouvement, orientation, animations,
       charge du Grunt, tir du Shooter, impacts, barre de vie. *« ok c'est parfait »*, *« c'est good
       sur tes modifs »*. Les correctifs de la soirée sont venus de **ses** retours successifs, pas
@@ -1167,7 +1170,16 @@ Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué · `[
       les matériaux d'arme (`MI_Weapon_Emissive`) se font dans la même passe. Câbler les **deux
       écritures dans `BPC_Heat.CommitHeat`** (à côté de `PushToHeatBar`) **et** l'échantillonnage
       dans `M_Weapon_Base` — les deux, sinon la clé ne pilote toujours rien.
-- [ ] **🚦 GATE SEMAINE 2**
+- [x] **🚦 GATE SEMAINE 2 — PASSÉE le 2026-08-22** (`Docs/10_DEFINITION_OF_DONE.md §3`)
+      → **Tests 3, 4 et 5 validés manche en main.** Test 4 au J10bis/J11 (hitmarker, hit-stop, son
+      de headshot), Tests 3 et 5 au J13 dès que les ennemis ont su attaquer et le joueur encaisser.
+      → **Ce qui a fait basculer la gate** : avant le J13 l'ennemi était une cible immobile — on ne
+      pouvait pas *perdre*. Le Grunt qui charge et le Shooter qui anticipe rendent l'arrêt coûteux,
+      et la perte de vitesse rend l'erreur lisible sans jamais tuer d'un coup (GDD §15).
+      → ⚠️ **Passée avant le juice du J14**, qui reste entièrement à faire : `S_Player_Hurt` non
+      branché, ni flash ni shake à l'encaissement, 4 boucles audio muettes, dette `NS_LaserBeam`
+      du J8 non soldée. La gate porte sur la **mécanique** — Louis l'a jugée suffisante en l'état.
+      → **La semaine 3 (vertical slice) est débloquée.**
 
 ---
 

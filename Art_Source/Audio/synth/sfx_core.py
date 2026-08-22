@@ -239,6 +239,59 @@ def _safe(x: np.ndarray) -> np.ndarray:
 
 
 # --------------------------------------------------------------------------
+# Notes et accords — les stingers de rank, les checkpoints
+# --------------------------------------------------------------------------
+#
+# SPEC_AUDIO §6.1 impose du "synthwave solaire" : tonalites MAJEURES, timbres
+# brillants. Aucune piste de gameplay en mineur sombre (§10). Les stingers de
+# rank sont le seul endroit ou une couleur morne est demandee — pour le rank D,
+# et par contraste avec les autres.
+
+def mtof(midi: float) -> float:
+    """Numero de note MIDI vers frequence. 69 = La4 = 440 Hz."""
+    return 440.0 * 2.0 ** ((midi - 69.0) / 12.0)
+
+
+def tone(midi: float, dur: float, tau: float,
+         partials: tuple = (1.0, 0.45, 0.22, 0.11),
+         attack: float = 0.006, detune_cents: float = 0.0,
+         bright: float = 0.5) -> np.ndarray:
+    """
+    Note synthetique a partiels harmoniques.
+
+    `bright` regle la vitesse a laquelle les harmoniques hautes meurent :
+    0 = elles tiennent aussi longtemps que la fondamentale (orgue, fanfare),
+    1 = elles s'eteignent tres vite (cloche mate, note "morne").
+    `detune_cents` desaccorde une seconde voix — c'est ce qui epaissit un
+    accord sans ajouter de notes.
+    """
+    out = np.zeros(int(round(dur * SR)))
+    for i, amp in enumerate(partials, start=1):
+        if amp <= 0.0:
+            continue
+        pt = tau / (i ** (1.0 + 2.0 * bright))
+        out += ring(mtof(midi) * i, dur, pt) * amp
+        if detune_cents:
+            f2 = mtof(midi + detune_cents / 100.0) * i
+            out += ring(f2, dur, pt) * amp * 0.6
+    na = max(int(round(attack * SR)), 1)
+    if na < len(out):
+        out[:na] *= np.linspace(0.0, 1.0, na)
+    return out
+
+
+def chord(midis: tuple, dur: float, tau: float, spread: float = 0.0,
+          **kw) -> np.ndarray:
+    """
+    Accord. `spread` etale les notes dans le temps (0 = plaque, 0.05 = arpege
+    rapide). Un accord parfaitement plaque sonne synthetique ; 10-30 ms
+    d'etalement suffisent a le rendre joue.
+    """
+    parts = [at(i * spread, tone(m, dur, tau, **kw)) for i, m in enumerate(midis)]
+    return layer(*parts)
+
+
+# --------------------------------------------------------------------------
 # Balayages de filtre — les whoosh et les scratches
 # --------------------------------------------------------------------------
 

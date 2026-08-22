@@ -199,10 +199,12 @@ Content/OVERDRIVE/
 │  ├─ Meshes/{Modules,Props,Dev}
 │  ├─ Textures/ Decals/ PostProcess/ Lighting/
 ├─ VFX/            Niagara/ Materials/ Textures/ Meshes/
-├─ Audio/          SFX/{Movement,Combat,Enemy,UI}  Music/  MetaSounds/  Mix/
+├─ Audio/          SFX/{Movement,Combat,Enemy,UI,Boss}  Music/  MetaSounds/  Mix/
 ├─ UI/             HUD/ Menus/ Results/ Loot/ Common/ Fonts/
 └─ Dev/            Debug/ Sandbox/   ← jetable, jamais référencé par du contenu final
 ```
+
+> **`SFX/Boss/` — décision 2026-08-22.** La liste ne comportait que quatre familles, or `SPEC_AUDIO §2.5` catalogue les sons de boss dans une section à part. Ils vont dans `SFX/Boss/`, pas dans `SFX/Enemy/` : la règle de coupe R5 place le boss en fin de liste, et mélanger ses sons à ceux des ennemis ordinaires rendrait illisible la question « qu'est-ce que je peux couper ».
 
 **Règle** : si un asset est utilisé par 2 domaines ou plus, il monte d'un cran
 (ex. un mesh utilisé par Grunt et Tank va dans `Enemies/Shared/`).
