@@ -345,6 +345,14 @@ Masters à créer dans `Content/OVERDRIVE/Art/Materials/Master/` :
 Masters utilitaires : `M_Dev_Grid` (blockout, checker procédural, **Default Lit**), `PP_ToonPost` (§4),
 `PP_SpeedLines`, `DEC_LaserScorch`, `DEC_ShadowBlob` *(supprimé — l'ombre est réelle en v2)*.
 
+> **`DEC_LaserScorch` — livré au J14c** (`Content/OVERDRIVE/Art/Decals/`) : `MD_DeferredDecal` /
+> `BLEND_Translucent` / **Default Lit**, 31 expressions, **zéro texture**. Trou sombre + 6 fissures
+> radiales procédurales. Il écrit `BaseColor` (`OD_Navy_Ink`) et `Roughness` : sur une ville blanche
+> en plein jour, un décal doit **assombrir** — c'est la règle 3 de `SPEC_VFX §1.1` appliquée au décor.
+> Paramètres : `07_TUNING §16`. ⚠️ Substrate est actif sur ce projet : un décal ne peut être ni
+> `BLEND_Additive` ni `BLEND_Opaque`, sous peine de damier gris **sans erreur bloquante**
+> (`12_PIEGES §5.130`).
+
 > **`DissolveAmount` vit sur `M_Enemy`, et nulle part ailleurs** (`11_ARBITRAGES D5`). C'est le seul
 > mécanisme de mort d'un ennemi : jamais de ragdoll, jamais de Physics Asset. Piloté par une DMI sur
 > `BP_EnemyBase`, sur la durée `Death_DissolveDuration` (`07_TUNING §13`).

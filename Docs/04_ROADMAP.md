@@ -1155,14 +1155,27 @@ Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué · `[
 > de randomisation, qu'on capte que c'est de l'air »* → 5 clés de jitter par trait, validées ensuite.
 > **C'est ce qui autorise le commit (R10).**
 >
-> ⚠️ **Le J14 n'est PAS terminé.** Restent hors de ce lot : les 5 systèmes Niagara
-> (`NS_LaserImpact`, `NS_Muzzle`, `NS_Headshot`, `NS_EnemyDeath`, `NS_Dash`), les 4 boucles audio
+> ⚠️ **Le J14 n'est PAS terminé.** ~~Restent hors de ce lot : les 5 systèmes Niagara
+> (`NS_LaserImpact`, `NS_Muzzle`, `NS_Headshot`, `NS_EnemyDeath`, `NS_Dash`)~~ **→ faits au J14b,
+> voir plus bas.** Restent : les 4 boucles audio
 > (`S_Slide_Loop`, `S_WallRide_Loop`, `S_Wind_Loop` ×2 — elles exigent un `AudioComponent`
 > persistant avec fondus, chantier à part entière), `S_Dash_Ready`, et les 2 WAV à resynthétiser
 > relevés au J11 (`S_WallRide_Enter`, `S_Jump`).
 >
 > 🔧 **Geste manuel de Louis** : les clés de `CF_FOVBySpeed` ont été saisies à la main —
 > aucun outil ne crée ni n'écrit un `CurveFloat` (`12_PIEGES §5.114`), même famille que les enums.
+> **Recalibrées au J14d** en `(0→0) (1800→0) (3000→25)` sur la croisière réelle mesurée.
+>
+> ⚠️ **Deux dettes ouvertes, signalées et NON traitées — à ne pas perdre** :
+> 1. **`NS_LaserBeam` tourne sur un ruban ADDITIF** (`DefaultRibbonMaterial`). C'est le piège
+>    `§5.126` — celui-là même qui a été corrigé pour les 5 autres systèmes en créant `M_VFX_Unlit`.
+>    Sur une ville blanche en plein jour, un additif se délave : le faisceau tiendra contre le ciel
+>    et disparaîtra contre un mur. Correctif = un `M_VFX_Beam` + une ligne.
+> 2. **Deux valeurs linéaires concurrentes pour `OD_Magenta_Player`** cohabitent dans la doc :
+>    `(0.910, 0.200, 0.431)` (HEX ÷ 255, utilisé par `NS_LaserBeam`) contre `(0.807, 0.033, 0.156)`
+>    (conversion sRGB→linéaire correcte qu'impose `PALETTE.md §8`, utilisée par le hitmarker et les
+>    5 systèmes du J14b). **Conséquence visible : le muzzle est plus saturé que le faisceau.**
+>    C'est un arbitrage d'image, il revient à Louis.
 
 - [x] **Dette J8 SOLDÉE** *(2026-08-22)* : `NS_LaserBeam` remplace la ligne de debug.
       → **`NS_LaserBeam`** (`VFX/Niagara/`) créé par outil à partir du template moteur
@@ -1297,6 +1310,175 @@ Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué · `[
       branché, ni flash ni shake à l'encaissement, 4 boucles audio muettes, dette `NS_LaserBeam`
       du J8 non soldée. La gate porte sur la **mécanique** — Louis l'a jugée suffisante en l'état.
       → **La semaine 3 (vertical slice) est débloquée.**
+
+### J14b — Les 5 systèmes Niagara de combat et de mouvement
+
+> ⏳ **NON JOUÉ.** Tout ce qui suit est vérifié dans l'éditeur — compilation Niagara, `GetStackIssues`,
+> relecture de chaque input écrit, recomptage de nœuds, valeurs relues sur les CDO **et** sur les
+> templates d'instance, graphe de dépendances, tailles sur disque. **Aucune de ces preuves ne dit
+> qu'un pixel s'affiche** (`R12`, `12_PIEGES §5.117`). Commit en attente du retour de Louis (`R10`).
+
+- [x] **Socle VFX — `M_VFX_Unlit` + `MI_VFX_Ring` + `MI_VFX_Shard`** *(2026-08-23)*
+      → **Créé parce que la mesure l'a imposé** : `/Niagara/DefaultAssets/DefaultSpriteMaterial`, dont
+      héritent tous les templates d'émetteur du moteur, est **`BLEND_Additive`** — donc **invisible**
+      sur la ville blanche en plein jour (`SPEC_VFX §1.1` / `§7.1`). Les cinq systèmes auraient été
+      parfaits dans le viewport Niagara (fond sombre) et absents en jeu. Piège `12_PIEGES §5.126`.
+      → **23 expressions**, `BLEND_Translucent` / `MSM_Unlit` / `TwoSided`, usages Niagara cochés.
+      Le **contour sombre** de `SPEC_VFX §5.3` est dans le master : un `Lerp(OutlineColor, couleur de
+      particule)` piloté par un `SmoothStep` sur la distance UV. Il est donc gratuit sur tout système.
+      → Paramètres et valeurs : `07_TUNING §16`. Ce que le master **n'a pas** (switch `bAdditive`,
+      formes `Star`/`Streak`, `Flicker`) est listé dans `SPEC_VFX §7` — aucun n'était nécessaire.
+- [x] **Les 5 systèmes** *(2026-08-23)* — `VFX/Niagara/`, tous **CPU Sim**, `Once`, `AutoDestroy`,
+      0 erreur / 0 warning à `GetSystemCompileState` **et** `GetStackIssues`.
+      → `NS_Muzzle` (`Flash`+`Shards`) · `NS_LaserImpact` (`Ring`+`Shards`) · `NS_Headshot`
+      (`Core` navy + `Ring` + `Shards`) · `NS_EnemyDeath` (`Ring` ambre + `Shards` navy, gravité
+      −980) · `NS_Dash` (`Ring`+`Shards`). Templates : `Systems/MinimalLightweight` pour le système,
+      `Emitters/SimpleSpriteBurst` et `Emitters/OmnidirectionalBurst` pour les émetteurs.
+      → **Toutes les durées, couleurs, tailles et quantités viennent de `SPEC_VFX §2`**, reportées
+      dans `07_TUNING §16`. Couleurs en **valeurs linéaires** des tokens de `PALETTE.md` et exposées
+      en **User Parameters** (`MainColor`, `CoreColor`, `MainSize`, `ShardCount`) : aucune couleur en
+      dur, ni dans le système, ni dans le matériau, ni dans un Blueprint.
+      → **Noms divergents du catalogue `SPEC_VFX §2`, assumés** : table de correspondance ajoutée
+      dans la spec. Deux fusions (`Impact_Surface`+`Impact_Enemy`, `Death_Shatter`+`Death_Ring`).
+      **`NS_Dash_Trail` n'est pas fait** — le ruban attaché est un autre chantier.
+- [x] **Câblage — 4 graphes, chirurgie pure, recomptés** *(2026-08-23)*
+      → `BP_LaserWeapon.ProcessHit` **17 → 18** : `SetbLastShotWasHeadshot(bHeadshot)` inséré **en
+      tête**, avant le moindre dégât. C'est `12_PIEGES §6.25` appliqué d'avance : `PlayFireFX`
+      s'exécute **après** `ProcessHit`, donc sur un headshot létal l'acteur est déjà détruit et
+      relire `IsHeadshot(Hit)` là-bas renverrait **faux sur le meilleur tir du jeu**.
+      → `BP_LaserWeapon.PlayFireFX` **23 → 31** : `NS_Muzzle` à chaque tir, puis un `Branch` sur le
+      booléen copié qui choisit `NS_Headshot` **ou** `NS_LaserImpact` au point d'impact. Les deux
+      `PlaySound` et toute la chaîne du faisceau sont **intacts** (relus dans le DSL après écriture).
+      → `BPC_Dash.StartDash` **37 → 41** : `NS_Dash` en fin de branche `bAccepted`, à
+      `GetActorLocation(CachedCharacter)`. Aucun nœud existant modifié.
+      → `BP_EnemyBase.Die` **34 → 36** : `NS_EnemyDeath` juste après le son de mort, en **réutilisant**
+      le `GetActorLocation` déjà présent. Le ragdoll et le dissolve sont intacts.
+      → ⚠️ **Le pin `Scale` des 3 nouveaux `SpawnSystemAtLocation` est posé explicitement à
+      `(1,1,1)` et relu** : son défaut est `(0,0,0)`, ce qui rend le système invisible sans aucune
+      erreur (famille `12_PIEGES §6.18`, déjà mordu au J14).
+      → Les 6 Blueprints recompilés en **`warnings_as_errors`**, zéro warning.
+- [x] **💀 Les défauts écrits à SIX endroits, pas un** *(2026-08-23)*
+      → `12_PIEGES §5.27` disait « CDO **et** template d'instance ». La mesure du J14b a montré que
+      c'était incomplet : un défaut posé sur le CDO d'un **parent** ne descend **ni** dans les CDO
+      des sous-classes Blueprint, **ni** dans les instances déjà placées — et **recompiler l'enfant
+      n'y change rien** (sonde discriminante : les deux enfants recompilés seuls restaient à `None`).
+      → Écrits et relus : CDO de `BP_LaserWeapon` / `BPC_Dash` / `BP_EnemyBase` · le
+      `ChildActorTemplate` `…_CAT` de l'arme · `Dash_GEN_VARIABLE` du composant · les CDO de
+      `BP_Enemy_Grunt` et `BP_Enemy_Shooter` · les **7 ennemis placés** dans `L_Sandbox_Movement`.
+      Avant écriture, **tous** valaient `None`. Nouvelle entrée `12_PIEGES §5.127`.
+- [ ] ⚠️ **À remonter à Louis, non corrigé** :
+      → **`NS_LaserBeam` tourne sur le ruban ADDITIF du moteur** (`DefaultRIbbonMaterial`) : même
+      problème de lisibilité que celui corrigé pour les cinq autres. Asset explicitement hors périmètre
+      de cette session, correctif = une ligne (`SetRendererData` vers un futur `M_VFX_Beam`).
+      → **Deux valeurs linéaires concurrentes pour `OD_Magenta_Player`** dans la doc :
+      `(0.910, 0.200, 0.431)` (`LaserDebug_LineColor`, `TargetDebug_HitSphereColor`, `NS_LaserBeam`)
+      et `(0.806952, 0.033105, 0.155926)` (`Hitmarker_KillColor`, `SPEC_UI_HUD`, et les 5 systèmes du
+      J14b). La seconde est la conversion sRGB→linéaire correcte que `PALETTE.md §8` impose ; la
+      première est le HEX divisé par 255. **Le muzzle sera donc plus saturé que le faisceau.**
+      Trancher : soit aligner le beam sur la valeur correcte, soit inscrire l'écart dans `PALETTE.md`.
+
+### J14c — Les trois retours de Louis sur le J14b
+
+> ✅ **Le J14b a été joué et validé** manche en main. Ce lot traite les trois retours qui en sont
+> sortis. ⏳ **Le J14c, lui, n'est pas joué** : tout ce qui suit est vérifié dans l'éditeur, et
+> **aucune de ces preuves ne dit qu'un pixel s'affiche** (`R12`, `12_PIEGES §5.117`).
+> Commit en attente de Louis (`R10`).
+
+- [x] **1 — `NS_Muzzle` reste accroché au pistolet** *(2026-08-23)*
+      → `BP_LaserWeapon.PlayFireFX` : `Niagara|SpawnSystemAtLocation` **remplacé** par
+      **`Niagara|SpawnSystemAttached`** sur le composant `Muzzle`, `LocationType = KeepRelativeOffset`,
+      offset nul, **`bAutoDestroy = true`** (son défaut est `false` → composant attaché à vie).
+      → 💀 **L'attache seule ne suffisait pas** : les deux émetteurs sont passés en
+      **`bLocalSpace = true`**. Avec `false`, les particules restent simulées en espace monde et
+      lâchent l'arme dès la frame suivante — le symptôme exact décrit par Louis. `12_PIEGES §5.133`.
+      → Le calcul de `SPEC_VFX §2` (« ~3 uu de déplacement, sous le seuil de perception ») ne comptait
+      que la **translation** ; c'est la **rotation du regard** qui rend le décrochage visible. La spec
+      est corrigée et l'ancien raisonnement barré, pas effacé.
+      → **`PlayFireFX` : 31 → 31 nœuds** (un supprimé, un créé), recompté avec `assert`. Les deux
+      `PlaySound`, la chaîne du faisceau et le `Branch` headshot/impact sont **intacts** — relus
+      pin par pin, tally des `type_id` sans doublon inattendu.
+- [x] **2 — Le muzzle est plus petit** *(2026-08-23)*
+      → `User.MainSize` **25 → 14** (≈ 56 %), le curseur reste exposé pour Louis.
+      → Les `Shards` réduits du **même facteur** : taille 5–11 → **3–6 uu**, rayon 6 → **3.5**,
+      vitesse 250–600 → **140–340 uu/s**. À l'ancienne vitesse ils parcouraient 25–60 uu en 0.10 s,
+      soit une gerbe **plus large que le flash lui-même** : c'était l'essentiel du « trop imposant ».
+      → Valeurs relues une à une ; `GetStackIssues` **0 erreur / 0 warning**, `GetSystemCompileState`
+      `UpToDate`. Tout est dans `07_TUNING §16`.
+- [x] **3 — `DEC_LaserScorch`, décal d'impact sur l'environnement** *(2026-08-23)*
+      → `Content/OVERDRIVE/Art/Decals/DEC_LaserScorch` — `MD_DeferredDecal` / `BLEND_Translucent` /
+      `MSM_DefaultLit`, **31 expressions, zéro texture**. Un **trou sombre** + **6 fissures radiales**
+      procédurales (`Atan2 → Sin → Abs`). Il écrit `BaseColor` (`OD_Navy_Ink`) et `Roughness` : il
+      **assombrit**, seule façon d'exister sur une ville blanche en plein jour (`PALETTE.md §1`).
+      → **Uniquement sur l'environnement** : branché sur le pin **`CastFailed`** du
+      `CastToBPI_Damageable` **déjà présent** dans `ProcessHit` — la ligne exacte de
+      `SPEC_COMBAT §3.5`. Aucune seconde information inventée. Un ennemi implémente l'interface,
+      donc le cast réussit et il ne reçoit **aucun** décal.
+      → Orientation `MakeRotFromX(Hit.ImpactNormal)`, fondu de sortie par `SetFadeOut`.
+      4 clés `Instance Editable` catégorie `FX` : `ScorchDecal`, `ScorchDecalSize (12,20,20)`,
+      `ScorchLifeSpan 4.0 s`, `ScorchFadeDuration 1.5 s` (`07_TUNING §16`).
+      → **Accumulation bornée et chiffrée** : `LifeSpan` fini → au plus `4.0 / 0.18 ≈ 22` décals
+      vivants simultanément, quel que soit le nombre de tirs.
+      → **`ProcessHit` : 18 → 27 nœuds**, chirurgie pure, `assert` + relecture de chaque pin.
+      → Défauts écrits **et relus** sur le CDO **et** sur le `…_CAT` (`12_PIEGES §5.127`) ;
+      `find_actors` confirme **zéro** instance de `BP_LaserWeapon` placée en niveau.
+- [x] **4 pièges neufs consignés** *(2026-08-23)* — `12_PIEGES §5.130` à `§5.133` :
+      un matériau qui échoue à compiler **en silence** sous Substrate (l'unique trace est le log) ·
+      `connect_to_output` veut `MP_BaseColor` et pas `BaseColor` · `DecalSize (0,0,0)` et
+      `DestroyOwnerAfterFade = true` dont le *owner* est le `WorldSettings` · `SpawnSystemAttached`
+      sans `bLocalSpace` n'attache rien.
+
+---
+
+### J14d — Le knockback suit la vitesse, et le juice se recale sur la croisière RÉELLE
+
+> ⏳ **Non joué.** Les deux lots partent de la **même mesure**, donnée par Louis manche en main le
+> 2026-08-23 : *« 3000 uu/s c'est vraiment beaucoup, en moyenne j'ai l'impression de tourner aux
+> alentours des 1900 2300 à peu près »*. Tout le J14 avait été calé sur des vitesses de **pointe**.
+> Commit en attente de son retour (`R10`). **Une sonde reste dans le graphe** — cf. dernière ligne.
+
+- [x] **1 — Knockback melee proportionnel à la vitesse du joueur (`D74`)** *(2026-08-23)*
+      → Demande de Louis : *« si on le pousse à 1500 uu/s il part beaucoup moins loin qu'à 3000 »*.
+      **Scope neuf**, validé par lui, spécifié nulle part auparavant.
+      → `BPC_Melee.ApplyMeleeHit` : `ScaledNorm = Melee_Knockback × Clamp(Lerp(1, HSpeed/Ref, Influence), Min, Max)`,
+      appliqué aux **deux axes horizontaux uniquement**. **`Z` n'est pas touché** — `Melee_KnockbackUp`
+      et le `Lift` de `D64` sont hors de la chaîne du multiplicateur.
+      → **`t_air` est donc rigoureusement inchangé**, ce qui fait tenir la règle `1/AirDrag ≥ t_air`
+      de `D65` **par construction** : aucune des 5 valeurs de `D65` n'a bougé.
+      → 4 clés `Instance Editable` catégorie `Melee` : `Influence 1.0` · `Ref 2000` · `MultMin 0.5` ·
+      `MultMax 1.6` (`07_TUNING §12`). **`Influence = 0` restaure le comportement bit à bit** —
+      c'est le contrôle de non-régression du `Melee_Knockback` validé sur 4 playtests.
+      → Vitesse lue sur **`CMC.Velocity`** via `VectorLengthXY`, jamais sur un cache du
+      `MovementState` (`12_PIEGES §6.12`).
+      → **`ApplyMeleeHit` : 34 → 45 nœuds**, chirurgie pure (`create_node` + `connect_pins`), jamais
+      de réécriture DSL. `assert` avant/après, tally des `type_id` (5 doublons, **tous attendus** :
+      2 `BreakRotator`, 2 `BreakVector`, 2 `Clamp`, 3 `float*float`, 2 `Lerp`), et audit
+      d'accessibilité en **deux temps** (`§2.2d`) : **45 vivants / 45, zéro nœud mort**.
+      → Défauts écrits **et relus** sur le CDO **et** sur `BP_PlayerCharacter_C:Melee_GEN_VARIABLE`,
+      puis **relus une troisième fois sur l'instance PIE** (`§5.42`) : `1 / 2000 / 0.5 / 1.6`.
+      `find_actors` confirme **zéro** `BP_PlayerCharacter` posé en niveau — 2 porteurs, pas 4.
+- [x] **2 — Speed lines recalées sur la croisière réelle** *(2026-08-23)*
+      → `SpeedLines_StartSpeed` **2500 → 1900**, `SpeedLines_FullSpeed` **5000 → 3000**.
+      → À 2100 uu/s les traits étaient à **zéro** : famille `12_PIEGES §6.24`, une clé parfaitement
+      écrite qui ne pilote rien dans les faits. 5000 n'était atteint par aucune trajectoire du jeu.
+      → Écrit sur le CDO **et** sur `MovementState_GEN_VARIABLE`, **relu sur l'instance PIE** après
+      recompilation : `1900 / 3000 / 0.05`. Anciennes valeurs conservées à côté des neuves dans
+      `07_TUNING §16` pour que le retour arrière soit trivial.
+- [ ] **3 — `CF_FOVBySpeed` : table à saisir À LA MAIN par Louis** — clé 2 `1500 → 1800`,
+      clé 3 `4000 → 3000`, tangentes aplaties. **Aucune tentative d'écriture** : aucun outil MCP
+      n'écrit les clés d'un `CurveFloat` (`12_PIEGES §5.114`), et je ne peux pas non plus les
+      **relire**. Table, justification chiffrée et comparatif avant/après : `07_TUNING §16`.
+      Gain visé : un pic à 3000 uu/s donne enfin **+25° au lieu de +16°**.
+- [x] **3 pièges neufs consignés** *(2026-08-23)* — `12_PIEGES §5.134` à `§5.136` :
+      `create_node` **ne sait pas créer** les opérateurs arithmétiques promotables (`float*float`
+      refusé alors que 3 exemplaires vivent déjà dans la fonction) — parade : `Lerp(0, X, α) = X × α` ·
+      4 schémas d'outils aux paramètres indevinables · les composants se lisent `"None"` sur le CDO
+      de l'hôte, il faut passer par `_C:<Nom>_GEN_VARIABLE`.
+- [ ] ⚠️ **ÉCHAFAUDAGE EN PLACE — à retirer après le playtest.** 2 `PrintString` (`MULT` et `NORME`,
+      12 s) en tête de `ApplyMeleeHit`, avec leurs 2 `ToString`. **45 nœuds réels + 4 de sonde = 49.**
+      Ils répondent à une question que je ne peux pas trancher sans mesure : `UKismetMathLibrary::Lerp`
+      clampe-t-il son `Alpha` ? Si oui, tout multiplicateur `> 1` serait silencieusement ramené à 1 —
+      le knockback ne pourrait plus que **rétrécir**, jamais grandir, et le bug serait **à moitié
+      invisible** (les multiplicateurs `< 1`, eux, marcheraient). Arbre de décision : journal du jour.
 
 ---
 

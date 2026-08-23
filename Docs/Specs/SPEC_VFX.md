@@ -86,6 +86,51 @@ GPU sim pour < 50 particules · texture de fumée téléchargée · systèmes Ca
 > **Colonne « Couleur »** : toutes les couleurs viennent de `PALETTE.md`. Sauf mention contraire, **chaque
 > entrée porte en plus un contour ou un cœur `OD_Navy_Ink`** (§1.1 règle 2) — ce n'est pas répété ligne à ligne.
 
+> ### ⚠️ Les noms réellement produits divergent de ce catalogue — table de correspondance (J14 / J14b)
+>
+> Six systèmes existent dans `Content/OVERDRIVE/VFX/Niagara/`. **Aucun ne porte le nom du tableau
+> ci-dessous.** La divergence a commencé au J14 avec `NS_LaserBeam` et a été poursuivie au J14b par
+> cohérence : renommer six assets pour satisfaire une convention de doc coûterait plus cher que la
+> table qui suit. **Cette table fait foi ; le reste du §2 reste la source d'intention.**
+>
+> | Asset réel | Entrées du catalogue qu'il couvre | Émetteurs |
+> |---|---|---|
+> | `NS_LaserBeam` | `NS_Laser_Beam` | `Beam` |
+> | `NS_Muzzle` | `NS_Laser_Muzzle` | `Flash` + `Shards` |
+> | `NS_LaserImpact` | `NS_Laser_Impact_Surface` **et** `NS_Laser_Impact_Enemy` (fusionnés) | `Ring` + `Shards` |
+> | `NS_Headshot` | `NS_Laser_Impact_Headshot` | `Core` + `Ring` + `Shards` |
+> | `NS_EnemyDeath` | `NS_Enemy_Death_Shatter` **et** `NS_Enemy_Death_Ring` (fusionnés) | `Ring` + `Shards` |
+> | `NS_Dash` | `NS_Dash_Burst` **seulement** — `NS_Dash_Trail` (ribbon) **reste à faire** | `Ring` + `Shards` |
+>
+> **Fusions assumées** : deux systèmes qui se déclenchent toujours ensemble au même point deviennent
+> deux **émetteurs** d'un même système. Un seul `SpawnSystemAtLocation`, un seul asset à régler, un
+> seul objet dans le budget de §6 — et la répartition des couleurs (anneau ambre / éclats navy) reste
+> exactement celle que le catalogue demande. Surface et ennemi ne sont **pas** distingués : le J14b
+> livre un impact unique magenta, la variante `→ OD_Amber_Enemy` du corps ennemi reste à faire.
+>
+> **Trois écarts de réalisation à connaître avant de juger le résultat en jeu :**
+> 1. **Sprites, pas meshes.** La recette A de §5.2 demande un `Mesh Renderer` sur `SM_VFX_Shard_Tri` ;
+>    ce mesh n'existe pas et les éclats sont des **sprites** portant `MI_VFX_Shard` (disque à contour
+>    navy épais). La silhouette est ronde, pas triangulaire.
+> 2. **Les anneaux ne s'agrandissent pas.** La recette B demande `Scale Sprite Size by Life` (« 200 →
+>    400 uu ») ; le template `SimpleSpriteBurst` ne porte pas ce module et son ajout suppose d'écrire
+>    une courbe dans un dynamic input. Les anneaux gardent leur taille et **fondent en alpha** (la
+>    courbe de fondu, elle, vient gratuitement du template). C'est le premier écart à combler si
+>    l'effet paraît mou.
+> 3. ~~**`bLocalSpace = false` partout**, y compris pour le muzzle que §5.1 voudrait en local space :
+>    il est spawné par `SpawnSystemAtLocation`, pas attaché. À 4000 uu/s et 0.08 s de vie, le canon
+>    se déplace de ~3 uu — l'écart est en dessous du seuil de perception.~~
+>    **DÉMENTI PAR LE PLAYTEST — corrigé au J14c (2026-08-23).** Louis, manche en main :
+>    *« il faudrait que le muzzle reste accroché au pistolet et non au laser qui est tiré »*.
+>    Le calcul « ~3 uu » ne comptait que la **translation** du joueur ; il oubliait que le canon
+>    bouge aussi en **rotation** (souris) et que le sprite reste **plaqué au monde** pendant que le
+>    regard tourne. `NS_Muzzle` est désormais **`bLocalSpace = true`** sur ses deux émetteurs et
+>    spawné par **`Niagara|SpawnSystemAttached`** sur le composant `Muzzle`. Les deux vont ensemble :
+>    attacher sans passer en local space ne change **rien** — l'attache déplace le composant, pas les
+>    particules déjà simulées en espace monde. Réglages : `07_TUNING §16`.
+>    Les quatre autres systèmes restent en `bLocalSpace = false` : ils naissent à un point du monde
+>    (impact, mort, dash) et doivent y rester.
+
 ### 2.1 Laser
 
 | Asset | Déclencheur | Durée | Couleur | Taille | Particules | Prio |
@@ -96,11 +141,29 @@ GPU sim pour < 50 particules · texture de fumée téléchargée · systèmes Ca
 | `NS_Laser_Impact_Enemy` | `BPI_Damageable` accepté, corps | 0.20 s | `OD_Magenta_Player` → `OD_Amber_Enemy` | 45 uu | 12 shards | **P0** |
 | `NS_Laser_Impact_Headshot` | `IsHeadshot() == true` | 0.35 s | cœur `OD_Navy_Ink` → anneau `OD_Magenta_Player` | anneau 140 uu | 1 anneau + 16 shards + 1 cœur sombre | **P0** |
 | `NS_Laser_Overcharge_Muzzle` | 1er tir à `Heat = 0` (upgrade) | 0.12 s | `OD_Amber_Heat` | 40 uu | 8 | P2 |
-| `DEC_LaserScorch` | impact sur géo statique | 4 s fade | `OD_Navy_Ink` | 40 uu | décal, pas Niagara | P2 |
+| `DEC_LaserScorch` | impact sur géo statique | 4 s, fondu sur les 1.5 dernières | `OD_Navy_Ink` | 40 uu | décal, pas Niagara | **FAIT (J14c)** |
 
 > `NS_Laser_Impact_Headshot` : l'ancien « flash blanc » est remplacé par un **cœur sombre qui s'ouvre**
 > (`OD_Navy_Ink`, alpha 1 → 0 en 0.12 s) sous l'anneau magenta. Sur fond blanc c'est le **trou noir** qui
 > claque, pas la lumière — c'est la traduction directe de §1.1 règle 3.
+
+> **`DEC_LaserScorch` — livré au J14c.** `Content/OVERDRIVE/Art/Decals/DEC_LaserScorch`,
+> `MD_DeferredDecal` / `BLEND_Translucent` / `MSM_DefaultLit`, **31 expressions, zéro texture**.
+> Forme : un **trou sombre** central + **6 fissures radiales** procédurales (`Atan2` → `Sin` → `Abs`),
+> qui s'arrêtent avant le bord du quad. Il **écrit `BaseColor` et `Roughness`** dans le GBuffer, donc
+> il **assombrit** au lieu d'ajouter de la lumière — obligatoire ici (§1.1 règle 3, `PALETTE.md §1`).
+> Orienté par `MakeRotFromX(Hit.ImpactNormal)`, taille / durée / fondu en clés `Instance Editable` de
+> `BP_LaserWeapon` (`07_TUNING §16`).
+>
+> **Il ne se pose QUE sur l'environnement.** Le spawn est branché sur le pin **`CastFailed`** du
+> `CastToBPI_Damageable` de `ProcessHit` — la discrimination que `SPEC_COMBAT §3.5` décrit déjà.
+> Un ennemi implémente l'interface, donc le cast réussit : pas de décal sur un corps qui va se
+> ragdoller et se dissoudre.
+>
+> ⚠️ **Substrate est actif sur ce projet** (`r.Substrate=True`) : un matériau `MD_DeferredDecal` ne
+> peut être qu'en `TranslucentGreyTransmittance` (= `BLEND_Translucent`), `TranslucentColorTransmittance`,
+> `AlphaComposite` ou `ColoredTransmittanceOnly`. Tout autre blend → *« Default Material will be used
+> in game »*, en **warning de log uniquement** (`12_PIEGES §5.130`).
 
 ### 2.2 Kill / Mort
 
@@ -578,6 +641,34 @@ Budget : **VFX ≤ 2.0 ms GPU**.
 > **`M_VFX_Additive` est renommé `M_VFX_Unlit`** et son blend mode par défaut passe de **Additive** à
 > **Translucent**. L'ancien nom promettait le mauvais comportement, ce qui est le pire défaut possible pour
 > un master : n'importe quel `MI_` créé dessus héritait d'un blend invisible sur fond clair.
+
+> ### ✅ `M_VFX_Unlit` — livré le 2026-08-23 (J14b). Ce qu'il fait, et ce qu'il ne fait pas.
+>
+> `Content/OVERDRIVE/VFX/Materials/M_VFX_Unlit` — **23 expressions**, `MD_Surface`,
+> **`BLEND_Translucent`**, `MSM_Unlit`, `TwoSided`, usages Niagara sprites / mesh / ribbons cochés.
+> Chaîne, paramètres et valeurs : **`07_TUNING §16`**. Deux `MI_` en dérivent : `MI_VFX_Ring`
+> (anneau) et `MI_VFX_Shard` (éclat, contour épaissi).
+>
+> **Pourquoi il a été créé maintenant** : le matériau sprite par défaut de Niagara
+> (`/Niagara/DefaultAssets/DefaultSpriteMaterial`) est **`BLEND_Additive`** — mesuré, pas supposé.
+> Les cinq systèmes du J14b auraient donc été **invisibles en jeu et parfaits dans le viewport
+> Niagara** (fond sombre). C'est le §7.1 pris au mot. Piège consigné : `12_PIEGES §5.126`.
+>
+> **Ce qu'il implémente** : le contour sombre de §5.3, en une seule ligne — un `Lerp` entre
+> `OutlineColor` et la couleur de particule, piloté par un `SmoothStep` sur la distance UV. Le
+> contour est donc **gratuit et présent sur les trois `MI_`**, ce qui satisfait §1.1 règle 2 sans
+> travail par système. Le mode **anneau** est un second `SmoothStep` commandé par `InnerRadius`.
+>
+> **Ce qu'il n'implémente PAS**, par rapport au tableau ci-dessus : le switch statique `bAdditive`,
+> le switch de forme `Shape` (Disc / Ring / **Star** / **Streak**), `Flicker`, et `RingThickness`
+> comme paramètre distinct (l'épaisseur se règle par `InnerRadius` + `BodyRadius`). Aucun de ces
+> quatre n'était nécessaire aux cinq systèmes du J14b ; les ajouter est un travail borné le jour où
+> un système en aura besoin. **`M_VFX_Beam`, `M_VFX_Mesh_Unlit` et `M_VFX_Distortion` n'existent
+> toujours pas** — `NS_LaserBeam` tourne donc encore sur le ruban additif du moteur (`§5.126`).
+>
+> ❌ **Non vérifié : le rendu à l'écran.** `12_PIEGES §5.117` — l'outil de capture ne rend pas la vue
+> de jeu. Le contraste réel des cinq systèmes devant le ciel, un mur blanc au soleil et un mur blanc
+> à l'ombre (checklist §9, point 7) est **entièrement à juger par Louis, manche en main**.
 
 ### 7.1 Additif ou translucide ? — la décision technique de la révision
 
