@@ -265,6 +265,33 @@ PlayerSpeed01 = Clamp( (HorizontalSpeed - SpeedLines_StartSpeed)
 - **Interdit** : Tick, `Get Player Character` dans un matériau-driver, ou un timer < 0.05 s.
 - Le lissage se fait **une fois** en BP (`FInterpTo` avec `FOV_InterpSpeed` comme référence de feeling), jamais dans le matériau.
 
+> ### ⚠️ État d'implémentation J14 (2026-08-22) — et **deux contradictions de doc signalées, pas contournées**
+>
+> **Implémenté** dans `BPC_MovementState` : deux fonctions neuves, `StartSpeedFXTimer` (appelée une
+> fois en fin d'`EventBeginPlay`) et `PushSpeedToMPC` (la cible du timer, 20 Hz / `SpeedFXPushInterval`).
+> L'`EventTick` du composant est **inchangé** — vérifié par recomptage : 37 → 38 nœuds dans
+> l'`EventGraph`, le seul nœud ajouté étant l'appel à `StartSpeedFXTimer`.
+>
+> **Mesuré en PIE le 2026-08-22**, sonde temporaire `DbgSpeed01` posée puis retirée (recomptage
+> 6 → 7 → 6 nœuds) : à `HorizontalSpeed = 0`, seuils `2500 / 5000` → **`PlayerSpeed01 = 0`** ;
+> mêmes conditions avec seuils forcés `−1 / 0` → **`PlayerSpeed01 = 1`**. Le timer part, la formule
+> calcule, l'écriture s'exécute.
+>
+> **(a) Le `FInterpTo` de la dernière puce n'est PAS implémenté.** La formule officielle
+> (`11_ARBITRAGES D9`, `08_DATA_SCHEMAS §6`, `SPEC_CAMERA_JUICE §7`) est un **`Clamp` sec**, sans
+> lissage, et c'est elle qui a été livrée — littéralement. Cette puce-ci est la **seule** des quatre
+> sources à demander un `FInterpTo`, et elle ne nomme pas de clé pour sa vitesse. Le risque réel est
+> un **escalier de 20 Hz** sur les traits quand la vitesse varie vite (atterrissage, dash). À juger
+> en playtest : si ça saute, on ajoute le `FInterpTo` **et** sa clé dans `07_TUNING §16`.
+>
+> **(b) `CF_SpeedLinesBySpeed` (cité en §3.2) n'existe pas et n'a pas été créé.** La ligne
+> `PP_SpeedLines` du tableau ci-dessous dit *« Intensité = `CF_SpeedLinesBySpeed(Speed)` écrit dans
+> `MPC_Global` »*, ce qui contredit les trois autres sources : `PlayerSpeed01` est une **rampe
+> linéaire bornée**, pas une courbe. Le J14 a suivi la majorité (rampe linéaire). Introduire la courbe
+> demanderait un `CF_*` — que **aucun outil ne sait remplir** (`12_PIEGES §5.114`), donc une saisie
+> manuelle de Louis. **À trancher par Louis** ; en l'état, la courbe n'est pas une dette, c'est une
+> option non prise.
+
 ### 3.2 Les matériaux de post-process
 
 | Asset | Effet | Entrée `MPC_Global` | Approche matériau | Prio |
@@ -277,9 +304,63 @@ PlayerSpeed01 = Clamp( (HorizontalSpeed - SpeedLines_StartSpeed)
 | `PP_DamageFlash` | pulsation rouge directionnelle | `DamageFlash01` | Vignette `OD_Red_Danger` asymétrique en **multiply** ; la direction du hit passe par un **Material Instance Dynamic** sur le blendable (paramètre `HitDirection2D`), pas par le MPC (valeur non partagée). | **P0** |
 | `PP_Posterize` | **cel-shading de la scène éclairée** | — (statique) | **Nouveau (D2).** Le monde est **éclairé** : la posterisation quantifie la luminance en `N` bandes (`N = 4` `[À CALIBRER]`) après le tonemapping du lighting, ce qui transforme les ombres portées de Lumen/VSM en aplats toon. `floor(luminance × N) / N`, appliqué en préservant la teinte (quantifier `L` dans un espace `HSL`, pas les 3 canaux RGB séparément — sinon les couleurs de la palette dérivent). | **P0** |
 
+> ### ✅ `PP_SpeedLines` — livré le 2026-08-22 (J14), et l'écart avec la ligne du tableau
+>
+> `Content/OVERDRIVE/Art/PostProcess/PP_SpeedLines` — 32 expressions, `MD_PostProcess`,
+> `BL_AfterTonemapping`, `blendablePriority = 50`. Paramètres et valeurs : `07_TUNING §16`.
+> Chaîne réellement construite :
+>
+> ```
+> d      = ScreenPosition.ViewportUV − (0.5, 0.5)
+> r      = Distance(ViewportUV, (0.5, 0.5))
+> lines  = pow( frac( atan2(d.y, d.x) × 1/2π × LineDensity + Time × LineScrollSpeed ), LineSharpness )
+> mask   = lines × SmoothStep(CenterRadius, CenterFadeEnd, r) × PlayerSpeed01 × MaxOpacity
+> out    = SceneTexture(PostProcessInput0).rgb × Lerp( float3(1,1,1), LineColor, mask )
+> ```
+>
+> **Trois écarts assumés par rapport à la ligne du tableau ci-dessus :**
+> 1. **`atan2` normalisé par `1/2π`.** La formule brute `frac(angle × 64)` avec un `angle` en radians
+>    donnerait ~400 traits, pas 64 : `atan2` sort dans `[−π, π]`. La normalisation est ce qui rend
+>    `LineDensity` lisible comme « nombre de traits ».
+> 2. **Masque central en `SmoothStep`, pas en `1 − length`.** `1 − length` ne produit pas un centre
+>    **vide** (l'exigence de `SPEC_CAMERA_JUICE §7.1`), il produit un centre **plein**. Il fallait
+>    l'inverse : zéro au centre, montée vers les bords, d'où `SmoothStep(CenterRadius, CenterFadeEnd, r)`.
+> 3. **`× MaxOpacity` au lieu de `× CF_SpeedLinesBySpeed`** — voir la contradiction (b) du §3.1.
+>
+> **Vérifié** : le matériau compile (`MaterialTools.recompile` sans erreur), il **dépend** de
+> `MPC_Global` (relevé par `get_dependencies`), et le `CollectionParameter` **résout réellement le
+> paramètre** — prouvé par sonde discriminante : renommé en `ZZZ_NEXISTE_PAS`, la compilation échoue
+> avec *« CollectionParameter has invalid parameter »* ; avec `PlayerSpeed01`, elle passe.
+>
+> ❌ **Non vérifié : le rendu à l'écran.** `EditorAppToolset.CaptureViewport` **ne rend pas la vue de
+> jeu** — ni le HUD, ni les blendables portés par le composant caméra n'y apparaissent
+> (`12_PIEGES §5.117`). L'aspect des traits, leur densité et leur opacité sont donc **entièrement à
+> juger par Louis, manche en main**.
+
 **Implémentation** : **tous** les blendables permanents du jeu sont portés par `BP_PlayerCameraManager` (un seul endroit
 à maintenir), pas par un volume par niveau — **y compris `PP_ToonOutline`** (outline Sobel) **et `PP_Posterize`**,
 les deux moitiés du rendu cel-shaded de la DA (`SPEC_ART_DIRECTION`, D2). Ils comptent dans le budget comme les autres.
+
+> ### ⚠️ Comment « porté par `BP_PlayerCameraManager` » se traduit en UE 5.8 (J14)
+>
+> **`APlayerCameraManager` n'expose aucune API de blendable au Blueprint.** `AddCachedPPBlend` est
+> C++ uniquement, et ses champs `PostProcessSettings` / `PostProcessBlendWeight` sont transients et
+> non éditables. Le J14 applique donc la spec à la lettre sur le **qui**, pas sur le **où** :
+>
+> - `BP_PlayerCameraManager` reste le **propriétaire unique** de la liste : deux variables
+>   `Instance Editable` (`SpeedLinesMaterial`, `SpeedLinesWeight`, catégorie `Camera|PostProcess`)
+>   et une fonction `RegisterBlendables()`.
+> - `RegisterBlendables()` appelle `AddOrUpdateBlendable` **sur le `CameraComponent` du joueur**
+>   (`CachedCamera`), sous garde `IsValid`. Elle est appelée une fois, en fin de `ResolveCache`
+>   (9 → 10 nœuds).
+> - Aucun `PostProcessVolume`, aucun réglage par niveau : l'interdit de `SPEC_CAMERA_JUICE §7.1`
+>   est respecté, et couper un effet de confort (§11) reste « retirer le blendable de la liste ».
+>
+> **Vérifié en PIE le 2026-08-22** sur l'instance de jeu :
+> `FirstPersonCamera.postProcessSettings.weightedBlendables = [{weight: 1, object: PP_SpeedLines}]`.
+>
+> Les 7 autres blendables du budget suivront le même patron : une variable + une ligne dans
+> `RegisterBlendables`. **Ne pas les répartir ailleurs.**
 
 **Ordre d'application — la posterisation vient AVANT tous les effets de vitesse :**
 

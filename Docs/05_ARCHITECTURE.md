@@ -72,8 +72,8 @@ le knockback doit s'appliquer même si la cible est morte, et l'appelant seul sa
 | Asset | Rôle |
 |---|---|
 | `BP_PlayerCharacter` | Pawn. Possède les composants, expose l'API mouvement |
-| `BP_PlayerCameraManager` | FOV dynamique, tilt, shakes |
-| `BPC_MovementState` | **Cœur du système.** Machine à états + vitesse interne + momentum + décroissance |
+| `BP_PlayerCameraManager` | FOV dynamique, tilt, shakes. **Créé au J14 ; à ce jour il ne porte QUE le FOV** — et il en est le **propriétaire unique** (`D73`). Son `BlueprintUpdateCamera` est le **seul Tick caméra autorisé du projet** (`SPEC_CAMERA_JUICE §1`) : le FOV se recalcule chaque frame depuis la vitesse horizontale. Il retourne **`false`** et écrit le FOV sur le `CameraComponent` — raison mesurée dans `SPEC_CAMERA_JUICE §2.3`. Le **roulis reste dans la `ControlRotation`** (`D49`), et les shakes restent démarrés par leur appelant |
+| `BPC_MovementState` | **Cœur du système.** Machine à états + vitesse interne + momentum + décroissance. **Depuis le J14**, il est aussi l'**unique écrivain** de `MPC_Global.PlayerSpeed01` (`D9`) : `StartSpeedFXTimer` (appelée une fois en `BeginPlay`) arme un timer **20 Hz** sur `PushSpeedToMPC`. **Hors Tick**, et l'`EventTick` existant n'a pas bougé |
 | `BPC_Slide` | Entrée/sortie de slide, resize capsule, friction, boost |
 | `BPC_Dash` | Charges, cooldown, direction 360°, conservation de vitesse |
 | `BPC_WallRide` | Détection murs, accroche, wall jump, cooldown same-wall |
@@ -100,7 +100,7 @@ Un seul état actif à la fois. `Dashing` peut être entré depuis n'importe que
 | Asset | Rôle |
 |---|---|
 | `BP_LaserWeapon` | Child Actor du joueur. Trace, dégâts, VFX, muzzle |
-| `BPC_Heat` | Jauge de chaleur, overheat, refroidissement. **Attaché à l'arme, pas au joueur.** |
+| `BPC_Heat` | Jauge de chaleur, overheat, refroidissement. **Attaché à l'arme, pas au joueur.** **Depuis le J14**, `CommitHeat` pousse aussi `HeatRatio` et `OverheatActive` dans `MPC_Global` (`PushHeatToMPC`, juste après `PushToHeatBar`), que `M_Weapon_Base` échantillonne — dette J9 soldée **des deux côtés** |
 | `BPC_Melee` | Sphere trace, dégâts, knockback, détection wall slam |
 
 ### `Content/OVERDRIVE/Enemies/`

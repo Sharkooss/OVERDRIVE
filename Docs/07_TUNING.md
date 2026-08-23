@@ -1066,6 +1066,7 @@ Modificateurs de gameplay (Rare/Epic uniquement) : `Dash Recharge on Kill` (−0
 | `FOV_MaxAdditive` | +25 | ° | À CALIBRER |
 | `FOV_SpeedForMax` | 4000 | uu/s | À CALIBRER |
 | `FOV_InterpSpeed` | 6 | /s | À CALIBRER |
+| `FOV_InterpDownScale` | 0.5 | — | **À CALIBRER — ajoutée au J14.** `SPEC_CAMERA_JUICE §2.2` demandait une interp **asymétrique** (« descente : `FOV_InterpSpeed × 0.5` ») sans nommer de clé : la valeur n'était donc écrite nulle part. Multiplicateur appliqué à `FOV_InterpSpeed` **quand le FOV se referme**. À `1.0` l'asymétrie disparaît ; en dessous de `0.3` la fermeture devient si lente qu'elle se lit comme un bug |
 | `CameraTilt_Strafe` | 2.5 | ° | À CALIBRER |
 | `CameraTilt_InterpSpeed` | 8 | /s | À CALIBRER |
 | `CameraRoll_ClampMax` | 15 | ° | À CALIBRER — plafond dur du roulis caméra, toutes sources cumulées (strafe + wall ride) |
@@ -1093,6 +1094,111 @@ Modificateurs de gameplay (Rare/Epic uniquement) : `Dash Recharge on Kill` (−0
 > paramètres, il ne connaît aucun événement de jeu. `HitStop_MinInterval` est la seule clé du
 > composant lui-même, parce que c'est sa politique de cadence à lui. Le melee du J11 passera
 > `Melee_HitStop` (§12) au même service, avec la priorité 20.
+
+### FOV dynamique — `BP_PlayerCameraManager` + `CF_FOVBySpeed` (J14)
+
+`Content/OVERDRIVE/Player/Blueprints/BP_PlayerCameraManager` — parent `PlayerCameraManager`,
+**propriétaire unique du FOV** (`D73`, `SPEC_CAMERA_JUICE §2.1`). Branché par
+`PC_Overdrive.PlayerCameraManagerClass`.
+
+Les clés du tableau ci-dessus deviennent des variables `Instance Editable` sur ce Blueprint.
+⚠️ **Nommées sans underscore**, volontairement (`12_PIEGES §5.71` / `§5.110`) — le nom de la clé
+et le nom de la variable ne sont donc pas identiques. Correspondance, une fois pour toutes :
+
+| Clé de tuning | Variable BP | Catégorie | Valeur posée sur le CDO |
+|---|---|---|---|
+| `FOV_Base` | `PlayerFOV` | `Camera\|FOV` | **100** |
+| `FOV_MaxAdditive` | `FOVMaxAdditive` | `Camera\|FOV` | **25** |
+| `FOV_InterpSpeed` | `FOVInterpSpeed` | `Camera\|FOV` | **6** |
+| `FOV_InterpDownScale` | `FOVInterpDownScale` | `Camera\|FOV` | **0.5** |
+| (l'asset courbe) | `FOVBySpeedCurve` | `Camera\|FOV` | `CF_FOVBySpeed` |
+
+> ⚠️ **`PlayerFOV` n'est PAS encore lu depuis `SG_Settings`** (qui n'existe pas, J24).
+> `FOV_Base` sert de **valeur par défaut**, comme `SPEC_CAMERA_JUICE §2.1` l'autorise explicitement.
+> Le jour où `SG_Settings` arrive, c'est **cette variable** qu'il écrit (dispatcher
+> `OnSettingsApplied`) — rien d'autre ne change dans le camera manager.
+
+Deux variables d'état, **non** `Instance Editable`, catégorie `Camera|State` : `SpeedAdditive` et
+`DashAdditive`. Elles sont lisibles en PIE et ce sont **les deux seules sondes utiles** si le FOV
+se comporte mal (cf. checklist du journal J14).
+
+**`Content/OVERDRIVE/Data/Curves/CF_FOVBySpeed`** — domaine `uu/s` → image `°` additifs.
+
+| Clé de courbe | Time (`uu/s`) | Value (`°`) | Source |
+|---|---|---|---|
+| 1 | **0** | **0** | `SPEC_CAMERA_JUICE §2.2` |
+| 2 | **1500** | **0** | `Speed_SprintCap` (§3) — le FOV ne récompense pas le déplacement de base |
+| 3 | **4000** | **25** | `FOV_SpeedForMax` → `FOV_MaxAdditive` |
+
+Tangentes **ease-in** : plates sur les clés 1 et 2, la montée se fait entre 1500 et 4000.
+Au-delà de 4000 la courbe plafonne (dernière clé) ; un `Clamp(0, FOVMaxAdditive)` dans le
+Blueprint sert de **ceinture de sécurité** — il borne aussi toute erreur de saisie de la courbe.
+
+> 💀 **Ces trois clés sont saisies à la MAIN par Louis.** Aucun outil MCP ne crée un `CurveFloat`
+> ni n'écrit ses clés : la propriété `FloatCurve` de `UCurveFloat` n'est pas exposée à la réflexion
+> (`12_PIEGES §5.114`). L'asset a été créé par **duplication** de `/Engine/Tutorial/ContentIntroCurve`
+> (le seul `CurveFloat` atteignable) : **il porte donc encore les clés de cette courbe de tutoriel**
+> tant que Louis ne les a pas remplacées. Mesuré en PIE le 2026-08-22 : à vitesse nulle,
+> `SpeedAdditive = 0.59°` au lieu de `0` — c'est la signature de ces clés résiduelles.
+
+### Forme de l'asset `CS_TakeDamage` (J14)
+
+> ⚠️ **Contradiction de doc signalée, pas contournée.** L'en-tête de `SPEC_CAMERA_JUICE` affirme que
+> « toutes les valeurs numériques renvoient à `07_TUNING §16` par nom de clé », mais son **§5** porte
+> lui-même un tableau chiffré d'amplitudes. Les deux sources existaient donc en parallèle.
+> **Arbitrage retenu au J14** : le tableau de `SPEC_CAMERA_JUICE §5` reste la *source d'intention*
+> (la « forme » du shake), et **les clés ci-dessous sont la source de vérité de l'asset réellement
+> créé**. Elles sont écrites sur le CDO de `CS_TakeDamage`, pas dans un graphe. Toute modification
+> se fait ici **et** dans `SPEC_CAMERA_JUICE §5`.
+
+`Content/OVERDRIVE/Player/Blueprints/Shakes/CS_TakeDamage` — parent `LegacyCameraShake`.
+L'asset définit la **forme**, `Shake_TakeDamage` (0.8, ci-dessus) définit l'**intensité** au moment du
+`StartCameraShake(Class, Scale)`.
+
+| Clé (propriété du CDO) | Valeur | Unité | Statut | Note |
+|---|---|---|---|---|
+| `oscillationDuration` | 0.30 | s | **À CALIBRER** | `SPEC_CAMERA_JUICE §5` |
+| `oscillationBlendOutTime` | 0.18 | s | **À CALIBRER** | `SPEC_CAMERA_JUICE §5` |
+| `oscillationBlendInTime` | **0.0** | s | **À CALIBRER** | ⚠️ **Absente de la spec — décidée au J14.** Un dégât est un événement *subi* : il doit frapper à pleine amplitude à la frame 0. Un blend-in non nul transformerait le coup en « montée », ce qui se lit comme une secousse d'ambiance, pas comme un impact. |
+| `rotOscillation.pitch` | amp **1.6** / freq **12** | ° / Hz | **À CALIBRER** | `SPEC_CAMERA_JUICE §5` |
+| `rotOscillation.yaw` | amp **1.2** / freq **10** | ° / Hz | **À CALIBRER** | id. |
+| `rotOscillation.roll` | amp **1.0** / freq **8** | ° / Hz | **À CALIBRER** | id. |
+| `locOscillation.x` | amp **4** / freq **12** | uu / Hz | **À CALIBRER** | Amplitude de `§5`. ⚠️ **Les fréquences de translation sont absentes de la spec — décidées au J14** : recopiées sur les fréquences de rotation du même rang (X↔Pitch, Y↔Yaw, Z↔Roll) pour que translation et rotation battent en phase. Des fréquences désynchronisées donnent une bouillie, pas un impact. |
+| `locOscillation.y` | amp **4** / freq **10** | uu / Hz | **À CALIBRER** | id. |
+| `locOscillation.z` | amp **3** / freq **8** | uu / Hz | **À CALIBRER** | id. |
+| `fOVOscillation` | amp **0** / freq **0** | — | **FIXE** | **Le shake ne touche JAMAIS au FOV** : `SPEC_CAMERA_JUICE §2.1` impose qu'un seul endroit écrive le FOV. Posé explicitement à 0 pour que ce soit une décision lisible et pas un défaut. |
+| `waveform` (tous les oscillateurs) | `PerlinNoise` | — | **FIXE** | `SPEC_CAMERA_JUICE §5` : Perlin, « moins mécanique » qu'un sinus. |
+| `initialOffset` (tous) | `EOO_OffsetRandom` | — | **À CALIBRER** | Défaut moteur conservé : deux coups consécutifs ne produisent pas la même secousse. |
+| `bSingleInstance` | **`true`** | — | **À CALIBRER** | ⚠️ **Décidé au J14, en remplacement provisoire d'une règle de spec non implémentable aujourd'hui.** `SPEC_CAMERA_JUICE §5` confie l'anti-cumul à `BP_PlayerCameraManager` (variable `ActiveShake_Damage` + `StopCameraShake`) — **ce Blueprint n'existe pas encore** (planifié au J14, ligne « camera tilt / shakes »). `bSingleInstance = true` obtient exactement le comportement voulu pour la catégorie `Damage`, qui ne compte qu'un seul shake : un second dégât **redémarre** la secousse au lieu de l'empiler. **À retirer** le jour où le camera manager prend le relais, sinon deux mécanismes d'anti-cumul cohabiteront. |
+| `PlaySpace` (pin du nœud) | `CameraLocal` | — | **À CALIBRER** | Défaut du nœud, conservé : la secousse est relative à la vue, donc identique quel que soit le cap du joueur. |
+
+### Flash écran de dégât — `WBP_DamageFlash` (J14)
+
+> ⚠️ **Déviation de `SPEC_CAMERA_JUICE §9` assumée et documentée** : la spec décrit un post-process en
+> blend `Multiply`. Le J14 livre un **widget UMG plein écran** — cf. l'encadré ajouté dans
+> `SPEC_CAMERA_JUICE §9`. Le fondu est piloté par le `Tick` du widget, patron **`D66`** déjà retenu
+> pour `WBP_Hitmarker`.
+
+Variables `Instance Editable` sur `WBP_DamageFlash`, catégorie `Feedback|DamageFlash`.
+⚠️ **Nommées sans underscore**, volontairement (`12_PIEGES §5.71` / `§5.110`).
+
+| Clé | Valeur | Unité | Statut | Note |
+|---|---|---|---|---|
+| `DamageFlashAlpha` | 0.25 | ratio 0–1 | **À CALIBRER** | `SPEC_CAMERA_JUICE §9`. Opacité **maximale** du voile. C'est le premier curseur à bouger si l'effet est trop discret ou trop agressif. |
+| `DamageFlashHoldTime` | 0.08 | s | **À CALIBRER** | `SPEC_CAMERA_JUICE §9`. Palier à pleine opacité. |
+| `DamageFlashFadeTime` | 0.15 | s | **À CALIBRER** | `SPEC_CAMERA_JUICE §9`. Fondu de sortie, **linéaire**. Durée totale du flash = `Hold + Fade` = **0.23 s**. |
+| `DamageFlashColor` | `(0.577580, 0.012983, 0.027321, 1.0)` | LinearColor | **À CALIBRER** | `OD_Red_Danger` `#C81E2E`, **valeur linéaire** — conversion sRGB→linéaire obligatoire, `12_PIEGES §5.31`. Sa **luminance linéaire est 0.134** : composée en alpha blend, elle **assombrit** tout ce qui est plus clair qu'elle, c'est-à-dire la quasi-totalité d'une ville blanche en plein jour (`SPEC_CAMERA_JUICE §7.1`). Ne jamais l'éclaircir vers le rose : au-dessus de ~0.30 de luminance l'effet cesserait d'assombrir. |
+| `DamageFlash_ZOrder` | **−10** | — | **À CALIBRER** | Sur `PC_Overdrive`, catégorie `Feedback`, à côté de `Crosshair_ZOrder` (10) et `Hitmarker_ZOrder` (20). ⚠️ **Négatif volontairement** : le flash doit passer **sous tout le HUD**, pour imiter fidèlement le post-process qu'il remplace — un blendable teinte la scène 3D, jamais les widgets composés par-dessus. Le HUD reste donc parfaitement lisible pendant le flash (priorité n°1 de `SPEC_CAMERA_JUICE §1`). |
+
+Formule appliquée dans le `Tick` du widget (aucune valeur en dur, aucun `select`) :
+
+```
+RenderOpacity = DamageFlashAlpha × Clamp( ( (Hold + Fade) − Elapsed ) / Fade , 0 , 1 )
+```
+
+Tant que `Elapsed < Hold`, le quotient dépasse 1 et le `Clamp` produit le **palier** ; ensuite il
+descend linéairement jusqu'à 0. **Le palier n'est donc pas une branche de code** — c'est le clamp qui
+le fabrique, ce qui supprime le `Branch` que la version naïve aurait demandé.
 
 ### Audio du joueur — `BPC_PlayerAudio` (J11)
 
@@ -1287,6 +1393,140 @@ qu'**atténuer**, jamais amplifier au-delà du réglage d'auteur. À `0.0`, l'ef
 | `ShakeScale` | 1.0 | ratio 0–1 | À CALIBRER | multiplie tous les `Shake_*` de cette section |
 
 Ces échelles sont appliquées dans `BP_PlayerCameraManager`, **jamais** dans les assets `CS_*` eux-mêmes.
+
+### `MPC_Global` — valeurs par défaut de la collection (J14)
+
+`Content/OVERDRIVE/Art/Materials/MPC_Global`. Schéma : `08_DATA_SCHEMAS §6` (7 scalaires + 5 vecteurs,
+**tous créés**). Ces défauts sont ceux que le monde applique tant qu'aucun Blueprint n'a encore écrit.
+
+| Paramètre | Défaut | Statut | Note |
+|---|---|---|---|
+| `PlayerSpeed01`, `StyleMultiplier01`, `HeatRatio`, `OverheatActive`, `DamageFlash01`, `DashFlash`, `DamageVignette` | **0** | **FIXE** | Zéro = état de repos. Un défaut non nul afficherait l'effet **avant** la première écriture BP |
+| `WorldTint`, `SunColor`, `AmbientColor`, `FogColor` | `(1,1,1,1)` | **FIXE** | Blanc = neutre multiplicatif |
+| `SunDirection` | `(0,0,1,0)` | **[À CALIBRER]** | ⚠️ **Décidé au J14, faute de spec.** `08_DATA_SCHEMAS §6` nomme le paramètre sans dire s'il pointe *vers* le soleil ou *dans le sens* de la lumière. Défaut posé = **verticale monde**, soleil au zénith. `BP_LightingRig` (non écrit) tranchera la convention et devra la documenter ici |
+
+### Effets de vitesse — `BPC_MovementState` (J14)
+
+`PlayerSpeed01` est écrit par `BPC_MovementState`, et par personne d'autre (`11_ARBITRAGES D9`).
+Les clés deviennent des variables `Instance Editable`, catégorie **`Movement|SpeedFX`**.
+⚠️ **Nommées sans underscore**, volontairement (`12_PIEGES §5.71` / `§5.110`).
+
+| Clé de tuning | Variable BP | Valeur | Statut |
+|---|---|---|---|
+| `SpeedLines_StartSpeed` | `SpeedLinesStartSpeed` | **2500** uu/s | À CALIBRER (table du §16 ci-dessus) |
+| `SpeedLines_FullSpeed` | `SpeedLinesFullSpeed` | **5000** uu/s | À CALIBRER (table du §16 ci-dessus) |
+| `SpeedFX_PushInterval` | `SpeedFXPushInterval` | **0.05** s | **FIXE — ajoutée au J14.** 20 Hz. `SPEC_VFX §3.1` interdit explicitement un timer `< 0.05 s` mais ne nommait aucune clé : la valeur n'était donc écrite nulle part. Au-dessus de 0.1 s la montée des traits devient saccadée |
+
+> 💀 **Ces trois variables sont écrites DEUX FOIS** : sur le CDO de `BPC_MovementState` **et** sur
+> `BP_PlayerCharacter_C:MovementState_GEN_VARIABLE` (`12_PIEGES §5.25` / `§5.27`). Une variable neuve
+> naît à **zéro** sur le template du composant ; à `SpeedFXPushInterval = 0` le timer n'aurait jamais
+> démarré. Vérifié en PIE le 2026-08-22 **sur l'instance de jeu** : `2500 / 5000 / 0.05`.
+
+### `PP_SpeedLines` — paramètres du matériau (J14)
+
+`Content/OVERDRIVE/Art/PostProcess/PP_SpeedLines` — `Material Domain = Post Process`,
+`Blendable Location = After Tonemapping`, `Blendable Priority = 50`.
+Groupe de paramètres **`01 - Speed Lines`**. Composition : `SceneColor × Lerp(blanc, LineColor, masque)`
+— **`Multiply`, jamais `Add`** (`SPEC_CAMERA_JUICE §7.1`).
+**79 expressions** depuis la randomisation par trait du J14 (32 avant).
+
+> ✅ **La chaîne ne peut pas éclaircir, c'est arithmétique.** `Lerp(A = blanc pur (1,1,1), B = LineColor
+> (0.011 / 0.0086 / 0.0296), Alpha ∈ [0 ; 0.85])` rend un facteur dont **chaque composante est ≤ 1**,
+> et ce facteur part dans un `Multiply` avec `SceneColor` puis dans `EmissiveColor`. Le pixel de sortie
+> est donc **toujours ≤ au pixel d'entrée** : un trait ne peut jamais être plus clair que ce qu'il
+> recouvre. Relu dans l'asset le 2026-08-22.
+
+| Paramètre | Valeur | Unité | Statut | Note |
+|---|---|---|---|---|
+| `LineDensity` | **64** | traits | À CALIBRER | Nombre de traits sur le tour complet. `SPEC_VFX §3.2` (`angle × 64`). **Garder un entier** : une valeur fractionnaire crée une couture visible à 180° |
+| `LineScrollSpeed` | **2** | cycles/s | À CALIBRER | `SPEC_VFX §3.2` (`Time × 2`). Défilement angulaire des traits |
+| `LineSharpness` | **8** | exposant | **[À CALIBRER] — décidé au J14** | Exposant du `pow()` que `SPEC_VFX §3.2` demande sans le chiffrer. Plus haut = traits plus fins et plus espacés ; à `1` on obtient des coins dégradés, pas des traits |
+| `CenterRadius` | **0.25** | ratio d'UV | À CALIBRER | `SPEC_CAMERA_JUICE §7.1` : « rayon intérieur vide = 25 % ». **Zone centrale strictement transparente** — la cible n'est jamais masquée |
+| `CenterFadeEnd` | **0.40** | ratio d'UV | **[À CALIBRER] — décidé au J14** | Fin du dégradé du masque central (`SmoothStep(CenterRadius, CenterFadeEnd, r)`). La spec exige un centre vide sans dire comment il se raccorde ; une transition dure se lirait comme un anneau |
+| `MaxOpacity` | **0.85** | ratio 0–1 | **[À CALIBRER] — décidé au J14** | Plafond d'opacité à `PlayerSpeed01 = 1`. À `1.0` les traits atteignent le navy pur et mangent l'image ; c'est **le premier curseur à baisser** si l'effet est trop agressif |
+| `LineColor` | `(0.010960, 0.008568, 0.029557, 1.0)` | LinearColor | À CALIBRER | `OD_Navy_Ink` `#1B1730`, **valeur linéaire** (`12_PIEGES §5.31`). **Jamais blanc** : `SPEC_CAMERA_JUICE §7.1` — sur une ville blanche en plein jour, un effet d'écran assombrit ou n'existe pas |
+
+#### Randomisation par trait (J14, retour de Louis)
+
+> Retour manche en main : *« les lignes font un peu trop propre, elles sont toutes identiques,
+> bien droites bien alignées, faudrait un peu de randomisation, qu'on capte que c'est de l'air »*.
+> Le motif régulier se lisait comme une géométrie, pas comme de l'air qui file.
+
+Chaque trait porte désormais un **identifiant** — `Floor(angle × LineDensity + Time × LineScrollSpeed)`,
+c'est-à-dire l'entier dont `Frac` prenait déjà la partie fractionnaire — et **cinq hash décorrélés**
+en sont dérivés : `frac(sin(id × K) × 43758.5453)` avec `K` = `12.9898 / 78.233 / 37.719 / 93.9898 / 11.135`.
+L'identifiant voyage avec le trait : **la randomisation ne scintille pas**, elle suit le trait tant qu'il est à l'écran.
+
+| Paramètre | Valeur | Unité | Statut | Note |
+|---|---|---|---|---|
+| `LineLengthJitter` | **0.30** | ratio d'UV | **[À CALIBRER] — décidé au J14** | **Le point n°1 du retour** : décale vers l'extérieur le rayon de départ du trait (`SmoothStep.Min` **et** `.Max` du même montant, la largeur du dégradé est préservée). Rayon de départ ∈ `[0.25 ; 0.55]` → longueurs très inégales. **Décalage toujours positif** : aucun trait ne peut entrer sous `CenterRadius`, la zone centrale de `SPEC_CAMERA_JUICE §7.1` reste garantie |
+| `LineThicknessJitter` | **0.50** | ratio 0–1 | **[À CALIBRER] — décidé au J14** | Fait varier l'exposant du `pow()` : `LineSharpness × (1 + (hash×2−1) × jitter)`, soit ∈ `[4 ; 12]` par défaut. Exposant haut = aiguille, bas = trait gros. **Garder < 1** : à `1` l'exposant peut atteindre 0 et le trait remplirait tout l'écran. Un `Max(…, 0.25)` borne le cas limite |
+| `LineOpacityJitter` | **0.50** | ratio 0–1 | **[À CALIBRER] — décidé au J14** | Atténue le trait de `1 − hash × jitter`, soit ∈ `[0.5 ; 1]` de son opacité. S'applique **avant** `PlayerSpeed01` et `MaxOpacity` : le plafond global reste maître |
+| `LineAngleJitter` | **0.60** | cellule | **[À CALIBRER] — décidé au J14** | Décale le trait **à l'intérieur de sa cellule angulaire** (1 cellule = `1/LineDensity` de tour = 5.625° à 64). Casse l'espacement constant → paquets denses et trous. À `1` on obtient une distribution quasi-Poisson |
+| `LineBreathAmount` | **0.30** | cellule | **[À CALIBRER] — décidé au J14** | Oscillation de phase **propre à chaque trait**, à `hash × LineScrollSpeed` Hz (0 à 2 Hz par défaut). C'est ce qui fait « respirer » l'effet plutôt que défiler en bloc |
+
+> 💀 **`LineAngleJitter + LineBreathAmount` doit rester `≤ 1`.** Les deux décalages s'additionnent dans
+> la même `Frac` : au-delà de 1 le trait franchit la limite de sa cellule et **se téléporte** d'une
+> cellule entière (5.625°). C'est pour ça que la respiration est **positive** (`(sin+1)/2`) et non
+> centrée : une oscillation centrée passerait sous 0 et provoquerait le même saut. Défauts : `0.9`.
+>
+> ✅ **Les cinq amplitudes à `0` redonnent EXACTEMENT le rendu d'avant** — c'est le retour arrière de
+> Louis. Vérifié numériquement le 2026-08-22 : émulation Python du graphe **relu dans l'asset**,
+> 14 400 échantillons (60 × 60 pixels × 4 temps), **écart max = 0.0**. Chaque chaîne est bâtie pour
+> être l'identité à zéro : `×0` pour les décalages, `1 + (…)×0 = 1` pour l'exposant, `1 − (…)×0 = 1`
+> pour l'opacité.
+>
+> ⚠️ Le hash perd en qualité sur les très longues sessions (`id` croît avec `Time × LineScrollSpeed`,
+> soit ~2/s : après une heure `id ≈ 7000`, encore largement dans la précision flottante). Sans effet
+> sur un niveau de 1 à 3 min.
+
+> ⚠️ **Deux constantes internes ne sont PAS des curseurs** et n'ont donc pas de clé : `0.5` (centre de
+> l'écran en UV) et `0.15915494` (= `1/2π`, conversion de l'`atan2` en tour normalisé, sans laquelle
+> `LineDensity` ne voudrait pas dire « nombre de traits »). Ce sont des identités mathématiques.
+>
+> ⚠️ **Pas de correction de ratio d'écran.** Les UV de `ScreenPosition` sont en `[0,1]²` : les traits
+> sont donc **elliptiques** en 16:9, pas circulaires. Accepté pour la v1 — ce qui se lit, c'est le
+> caractère radial et centré. À revoir seulement si Louis le voit.
+
+### Ordre des blendables — barème de `Blendable Priority` (J14)
+
+`SPEC_VFX §3.2` fixe l'ordre d'application des 8 blendables mais ne donne **aucun chiffre**.
+Barème posé au J14, **pas de 10** pour pouvoir insérer sans tout renuméroter :
+
+| Rang | Blendable | `blendablePriority` |
+|---|---|---|
+| 1 | `PP_Posterize` | 10 |
+| 2 | `PP_ToonOutline` | 20 |
+| 3 | `PP_SpeedWarp` | 30 |
+| 4 | `PP_ChromaticAberration` | 40 |
+| 5 | **`PP_SpeedLines`** | **50** ✅ posé |
+| 6 | `PP_HeatOverlay` | 60 |
+| 7 | `PP_DamageFlash` | 70 |
+| 8 | `PP_Vignette` | 80 |
+
+> ⚠️ La priorité ne départage que les blendables **au même `Blendable Location`**. L'ordre réel reste
+> d'abord commandé par la location (`Before Tonemapping` avant `After Tonemapping`) : le barème
+> n'annule pas le tableau de `SPEC_VFX §3.2`, il l'applique.
+
+### Chaleur de l'arme — paramètres de `M_Weapon_Base` (J14, dette J9 soldée)
+
+Groupe **`02 - Emissive`** de `M_Weapon_Base`, à côté d'`EmissiveColor` / `EmissiveIntensity` (`SPEC_ART_DIRECTION §6.4`).
+La bande émissive vire `EmissiveColor → HeatColor` sur `MPC_Global.HeatRatio`, puis clignote vers
+`OverheatColor` sur `MPC_Global.OverheatActive`.
+
+| Paramètre | Valeur | Unité | Statut | Note |
+|---|---|---|---|---|
+| `HeatColor` | `(1.000000, 0.434154, 0.014444, 1.0)` | LinearColor | À CALIBRER | `OD_Amber_Heat` `#FFB020`, **linéaire** (`12_PIEGES §5.31`). `SPEC_ART_DIRECTION §8.2` |
+| `OverheatColor` | `(0.577580, 0.012983, 0.027321, 1.0)` | LinearColor | À CALIBRER | `OD_Red_Danger` `#C81E2E`, **linéaire**. Valeur identique à `DamageFlashColor` : c'est la même couleur de palette, pas un copier-coller |
+| `OverheatBlinkHz` | **6.0** | Hz | **[À CALIBRER] — décidé au J14** | Fréquence du clignotement en overheat. Aucune spec ne la chiffrait. En dessous de ~3 Hz ça se lit comme une respiration, au-dessus de ~10 Hz ça stroboscope |
+
+> **Aucune montée d'`EmissiveIntensity` avec la chaleur, volontairement.** `SPEC_CAMERA_JUICE §7`
+> l'interdit en une phrase : *« le monde étant éclairé, un émissif qui monte se délave au lieu de
+> briller »*. Seule la **teinte** bouge. À `HeatRatio = 0` la chaîne est l'identité : le rendu de
+> l'arme est **exactement** celui d'avant le J14.
+>
+> ⚠️ **Ces trois paramètres n'ont d'effet visible que sur `MI_Weapon_Emissive`** (le seul `MI_` à
+> `EmissiveIntensity = 8`). Sur les trois autres slots, `EmissiveIntensity = 0` annule toute la chaîne.
 
 ---
 
