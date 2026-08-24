@@ -319,6 +319,34 @@ blendspace, sinon les pieds patinent. Les trois leviers sont dans `07_TUNING §1
   marquant la zone d'impact **avant** le coup.
 - `Slam` : AoE au sol, `AttackDamage` + **−60 %** de vitesse (`§10`, ligne melee).
 
+#### Implémentation réelle du slam — `BP_TankShockwave` (2026-08-24, J17quater)
+
+Arbitrage de Louis : **l'onde de choc est du gameplay, pas un décor.** C'est elle qui inflige les
+dégâts ; le `SphereTraceByChannel` de `BP_EnemyBase.TickAttack` est **coupé** pour l'archétype Tank
+(garde `ArchetypeIndex == 2`), de sorte qu'il n'existe **qu'un seul** chemin de dégât.
+
+Un **seul acteur**, spawné par `BP_EnemyBase.SpawnTankShockwave()` à l'instant exact où la FSM passe
+`Advance → Windup`, et qui vit les deux phases :
+
+| Phase | Fenêtre | Ce qui se passe |
+|---|---|---|
+| Télégraphe | `0 → WindupTime` (1.2 s) | l'anneau se remplit, calculé **dans le shader** (`M_Telegraph_Ring`, params `StartTime`/`Duration`). **Aucun dégât.** |
+| Onde | `WindupTime → +ExpandTime` (0.35 s) | front à `MaxRadius × saturate((Elapsed − WindupTime) / ExpandTime)` ; frappe quand `distanceXY(joueur) ≤ front`, **une seule fois** (`bHasHit`), puis `DestroyActor` |
+
+- L'échelle du décalque suit **`MaxRadius`**, jamais un rayon séparé : un télégraphe qui marque une
+  autre zone que celle qui frappe est **pire que pas de télégraphe du tout**.
+- Impact : `TakeEnemyHit(Damage, SpeedPenaltyPercent / 100, "EnemyMelee")` — même signature que le
+  chemin melee historique, division par 100 comprise (`12_PIEGES §6.31`).
+- `LaunchHorizontal` / `LaunchVertical` sont **câblés et laissés à `0`** : projeter le joueur lui
+  retire le contrôle. Leviers d'essai, pas comportement par défaut.
+- `AttackRange` **doit égaler** `MaxRadius` (400/400) — cf. `07_TUNING §13`.
+
+⚠️ **Limite connue, non corrigée faute de demande** : `CancelAttackOnHit` renvoie le Tank en
+`Recover` s'il est staggeré pendant son windup, **mais l'onde déjà spawnée est un acteur indépendant
+et partira quand même**. Interrompre un Tank n'annule donc pas son slam. Si ça gêne au playtest, la
+correction est de garder une référence à l'onde sur l'ennemi et de la détruire dans
+`CancelAttackOnHit`.
+
 **Résistances** : `KnockbackResistance` proche de 1 (`DA_Enemy_Tank`) → il bouge à peine · `bCanBeWallSlammed = true` mais
 il ne part pas loin · wall slam **non létal** (`WallSlam_Damage` < `MaxHealth` Tank, `§12`/`§13`) · stagger **uniquement
 sur point faible** (§7).

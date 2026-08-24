@@ -1869,13 +1869,34 @@ Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué · `[
         balayer TOUS les Blueprints, pas seulement celui qu'on regarde.**
       → ⚠️ **`SPEC_ENEMIES §6` annonce un `StateTree ST_Enemy_Tank`. Il n'existe pas et n'est pas
         nécessaire** : la FSM de `BP_EnemyBase` fait le travail. La spec est à corriger.
-- [ ] **Dette du Tank — trois points non faits, chacun demandant un arbitrage**
-      → **Le point faible dorsal.** `BP_EnemyBase` **n'a pas de `WeakPointHitbox`** (la spec le
-        dessine, il n'existe pas) et `PDA_EnemyData` **n'a aucune clé** pour son rayon. Ajouter la
-        clé au `PDA` par outil ne fonctionne pas (`12_PIEGES §5.161`) : c'est une saisie à la main
-        de Louis, comme les enums. Le socket `back` existe sur `SK_Enemy_Tank` mais **n'a jamais été
-        vérifié à l'œil** (`07_TUNING §13`). **Sans ce point faible, le Tank perd ce qui le rend
-        intéressant** : le contourner pour le tuer (`SPEC_ENEMIES §6`).
+- [x] **Dette du Tank — les trois points sont implémentés ET VALIDÉS par Louis** *(2026-08-24)*
+      → ✅ **Le point faible dorsal existe.** 📌 **Il était bien plus simple que la spec ne le dit.**
+        `SPEC_ENEMIES §2` décrit un `ApplyDamage` qui lirait `HitBone` et appliquerait un
+        multiplicateur : **c'est faux, ce n'est pas l'implémentation réelle.** `ApplyDamage`
+        n'applique aucun multiplicateur et ne lit jamais `HitBone` ; le calcul est **côté arme**,
+        et `BP_LaserWeapon.IsHeadshot` vaut exactement
+        `ComponentHasTag(Hit.HitComponent, "Head")`. **Un composant taggé `"Head"` vaut donc le
+        multiplicateur, point.** Ni `ApplyDamage`, ni `BP_LaserWeapon`, ni aucun DataAsset n'ont
+        été touchés — et le piège `§5.161` est contourné par construction.
+      → Nouvelle fonction **`ApplyWeakPointHitbox`** appelée en fin d'`ApplyEnemyVisuals`, donc
+        exécutée **au Construction Script** : le composant est **visible dans le viewport**, ce qui
+        rend enfin possible la vérification d'œil du socket dorsal réclamée par `07_TUNING §13`.
+        `AddComponentByClass(SphereComponent)` → attache au socket **`back`** du Mesh → tags
+        **`["Head","WeakPoint"]`** (le second ne sert pas encore : il est là pour brancher le
+        *stagger sur point faible* sans re-toucher à la collision) → `QueryOnly`, ignore tout,
+        **Block sur `ECC_GameTraceChannel3`**, la recette exacte de la `HeadHitbox`.
+      → **Conditionné à `ArchetypeIndex == 2`** : Grunt et Shooter ne gagnent ni composant ni coût.
+      → ⚠️ **Le piège d'échelle est traité** : le Tank est le seul ennemi à `MeshScale = 1.44`, et
+        un composant attaché au Mesh en hérite — un rayon de 70 aurait valu **101 uu** en monde.
+        Neutralisé par `SetWorldScale3D(1,1,1)` **avant** `SetSphereRadius`. **Non mesuré en jeu.**
+      → Rayon dans **`WeakPointRadius`** (float, `Instance Editable`, Category `Silhouette`,
+        défaut **70** `[À CALIBRER]`), sur le Blueprint et non dans le `PDA` — parade prescrite
+        par `12_PIEGES §5.161`, autorisée par `R3`. Plus petit que la `HeadHitbox` du Tank (86)
+        pour que contourner reste un effort.
+      → ⚠️ **Arbitrage ouvert, à trancher manette en main** : la tête du Tank vaut **aussi** ×3
+        (`07_TUNING §13`). Le point faible ne *force* donc pas encore le contournement — il
+        l'autorise. Si on veut le forcer, il faut un « casque » (retirer le tag `Head` de la
+        `HeadHitbox` du Tank). La doc ne tranche pas ; je n'ai pas inventé.
       → ✅ **Les animations d'attaque sont branchées** *(2026-08-24)*. J'avais annoncé l'AnimGraph
         non éditable par outil, **sur la seule base que `read_graph_dsl` le rend vide — c'était faux** :
         `find_nodes`, `get_node_infos`, `create_node` et `connect_pins` y fonctionnent tous.
@@ -1891,7 +1912,9 @@ Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué · `[
       → **`AttackRange` 350 contre une AoE de 150.** Il arme son slam à 350 uu et ne touche qu'à
         150 : il frappera souvent dans le vide. C'est peut-être voulu (on esquive en reculant),
         mais **ça se tranche manette en main**, pas sur le papier.
-- [ ] **Test** : le Tank est un péage, pas un mur — **pour Louis** (`R8`)
+- [x] **Test** : le Tank est un péage, pas un mur — **validé manette en main par Louis** *(2026-08-24)*
+      → Trois allers-retours de calibrage : épicentre déporté à 250 uu devant, dégâts 30 → 80,
+        projection radiale activée, zone 400 → 550 → **950 uu**, `AttackRange` 150 → **700**.
 - [ ] Calibration des Grunts de `L_W1_02_Redline` — **repoussée après le score (J18)**, pour la
       raison de `D75` : on ne tune pas un placement dont le coût n'est pas encore mesurable.
 

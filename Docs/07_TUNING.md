@@ -689,11 +689,11 @@ détente sur des murs paie en style — pas en temps d'attente. Si la jauge ne m
 |---|---|---|---|
 | `MaxHealth` | 100 | 80 | 400 |
 | Headshot = kill | **oui** | oui | non (×3 dmg) |
-| `MoveSpeed` | **700** | 350 | **150** |
+| `MoveSpeed` | **700** | 350 | **350** |
 | `DetectionRange` | **6000** | 5000 | 3500 |
-| `AttackRange` | **700** (charge) | 4500 | 350 |
+| `AttackRange` | **700** (charge) | 4500 | **700** |
 | `AttackCooldown` | 1.5 s | 2.2 s | 2.5 s |
-| `Damage` | 12 | 15 | 30 |
+| `Damage` | 12 | 15 | **80** |
 | Perte de vitesse infligée | −45 % | −45 % | −60 % |
 | `ScoreBase` | 100 | 150 | 400 |
 | `TimeToKill` cible | < 0.3 s | < 0.4 s | < 2 s |
@@ -704,8 +704,21 @@ Toutes ces valeurs : **À CALIBRER**. Elles vivent dans `DA_Enemy_*` (cf. `Docs/
 > l'asset, dont deux qui traînaient depuis le J13 :
 > `MoveSpeed` annonçait **550**, l'asset porte **700** · `AttackRange` annonçait **200**, l'asset
 > porte **700** · `DetectionRange` **3000 → 6000**, changée ce jour (ci-dessous).
-> Le tableau est aligné sur l'asset, qui fait foi. **Les colonnes Shooter et Tank n'ont pas été
-> relues** — à faire quand ces archétypes seront rejoués.
+> Le tableau est aligné sur l'asset, qui fait foi. **La colonne Shooter n'a pas été relue** —
+> à faire quand cet archétype sera rejoué.
+>
+> **Colonne Tank relue sur `DA_Enemy_Tank` le 2026-08-24 (J17quater), ligne par ligne.**
+> Deux écarts corrigés ci-dessus : `MoveSpeed` annonçait **150**, l'asset porte **350** (playtest du
+> matin) · `AttackRange` annonçait **350**, l'asset portait **150** et passe à **400** ce jour.
+> Les 6 autres lignes de la colonne étaient exactes (`MaxHealth 400` · `DetectionRange 3500` ·
+> `AttackCooldown 2.5` · `Damage 30` · `−60 %` · `ScoreBase 400`).
+>
+> **Recalibrage du 2026-08-24 au soir (J17quinquies), après le playtest de l'onde de choc.**
+> `AttackRange` **400 → 700** · `Damage` **30 → 80**. Les deux sont des demandes explicites de Louis.
+> ⚠️ `Damage 80` sur un joueur à **100 PV** : deux slams encaissés = mort. C'est assumé mais c'est
+> le chiffre à surveiller au playtest. Les 4 autres clés du Tank tranchées manette en main le matin
+> (`moveSpeed 350` · `attackWindupTime 1.2` · `attackDuration 0.467` · `attackCooldown 2.5`)
+> **n'ont pas été touchées** — relues après écriture pour le prouver.
 
 ### Hitbox — corps et tête (`BP_EnemyBase`)
 
@@ -813,6 +826,46 @@ Il reste `1.10×` de facteur de lecture, soit **moins que `A_Enemy_Run`** (`1.18
 soit sa propre hauteur. S'il devient un décor inoffensif au lieu d'une menace, **remonter vers 200**
 et accepter `1.47×` — c'est le seul curseur, et il ne touche à aucun autre système.
 
+#### ⛔ Le pari du 2026-08-21 a été perdu au playtest — la ligne `A_Tank_Walk` ci-dessus est périmée
+
+Le playtest du **2026-08-24** a fait remonter `MoveSpeed` du Tank de `150` à **`350`**
+(*« il faut qu'il se déplace au moins deux fois plus vite »*, cf. journal des changements). La colonne
+« `MoveSpeed` visé = 150 » et le facteur `1.10` de la ligne `A_Tank_Walk` ne valent donc plus :
+
+| Clip | Vitesse implicite | `MoveSpeed` réel (2026-08-24) | Facteur de lecture réel |
+|---|---|---|---|
+| `A_Tank_Walk` | **136 uu/s** | **350** (Tank) | **2.574** |
+
+**`MoveSpeed = 350` ne se retouche pas pour arranger l'animation** : c'est une valeur de gameplay
+tranchée manette en main. C'est donc l'animation qui s'aligne.
+
+| Clé | Valeur | Unité | Statut | Où elle vit |
+|---|---|---|---|---|
+| `Tank_WalkStrideSpeed` | **136** | uu/s | ⚠️ À CALIBRER | **littéral de pin** dans `ABP_Enemy:AnimGraph`, nœud `Utilities\|Operators\|Divide` qui alimente le `PlayRate` de `A_Tank_Walk` |
+
+**Décision (J17ter) : le `PlayRate` d'`A_Tank_Walk` n'est pas figé, il est calculé.** Le pin `PlayRate`
+du Sequence Player est exposé et alimenté par `Speed / Tank_WalkStrideSpeed`, où `Speed` est la variable
+déjà mise à jour chaque frame par l'`EventGraph` d'`ABP_Enemy` (`VectorLengthXY(GetVelocity)`).
+
+Conséquences :
+- à `350 uu/s` le cycle est lu à **`2.574×`** — automatiquement, sans littéral de vitesse recopié ;
+- si Louis retouche `MoveSpeed`, **l'animation suit sans qu'on retouche l'AnimGraph** — la dérive
+  silencieuse « MoveSpeed retuné, pieds qui patinent » ne peut plus revenir ;
+- pendant l'accélération du Tank, le cycle ralentit avec lui au lieu de patiner.
+
+⚠️ **Ce que ça ne règle pas, et qu'il faut juger en jeu** : un cycle de marche lourde lu à `2.574×`
+**ne patine plus, mais il trottine**. Le poids que `A_Tank_Walk` transporte (l'argument de 2026-08-21)
+est cette fois attaqué par la **cadence**, pas par le glissement. Les deux seuls curseurs restants,
+si le rendu déçoit :
+1. **rallonger la foulée** dans le `.blend` (des grands pas allègent — écarté en 2026-08-21) ;
+2. **plafonner le `PlayRate`** (`playRateScaleBiasClampConstants.bClampResult` sur le nœud) et assumer
+   un patinage résiduel au-delà du plafond.
+
+`Tank_WalkStrideSpeed` est un littéral de pin et non une variable exposée, **par cohérence avec le seuil
+`10.0` du fond de cascade du même graphe** (`Speed > 10` → Run) : c'est la convention déjà en place dans
+ce graphe, et un littéral ne peut pas valoir `0` par accident — ce qu'un défaut de variable non
+sérialisé peut faire (`12_PIEGES §5.162`), ce qui donnerait ici une division par zéro.
+
 ### Silhouette du Tank — mesurée sur le mesh, à poser dans `DA_Enemy_Tank`
 
 `SK_Enemy_Tank` existe depuis le **2026-08-21** : `94,0 × 180,0 × 360,0 uu` **natifs**, 2200 tris,
@@ -907,7 +960,13 @@ de validation, pas le chiffre.
 | `Grunt_RepathRate` | 0.4 | s | À CALIBRER | ⚠️ **sans code au J13** : le sandbox n'a **aucun NavMesh** (mesuré — `find_actors` ne rend qu'`AbstractNavData-Default`), donc `MoveToActor` ne ferait rien, en silence (`§6.24`). Le Grunt chasse **en ligne droite** ; la clé reprend son sens quand le NavMesh arrivera avec le level design (J15) |
 | `Shooter_TelegraphTime` | 0.5 | s | À CALIBRER | pré-tir visible |
 | `Shooter_TurnRate` | 180 | °/s | À CALIBRER | vitesse de rotation vers le joueur — assez lente pour qu'un strafe rapide la prenne à défaut |
-| `Tank_WindupTime` | 0.8 | s | À CALIBRER | télégraphe de l'attaque lourde, le plus long des 3 archétypes |
+| `Tank_WindupTime` | 0.8 | s | ⛔ **PÉRIMÉE** | remplacée par `attackWindupTime = 1.2` sur `DA_Enemy_Tank` (playtest 2026-08-24). La ligne reste pour l'historique |
+| `Tank_ShockwaveForwardOffset` | **250** | uu | ⚠️ À CALIBRER | *(neuve, J17quinquies — retour de playtest : « il tape pas devant lui mais sur lui »)* distance **devant** le Tank où se pose l'épicentre du slam. **Vit sur `BP_EnemyBase` en `Instance Editable`, catégorie `Combat`** (`ShockwaveForwardOffset`) — pas sur le DataAsset, parce que `12_PIEGES §5.161` interdit de créer par outil le getter d'une clé de `PDA_*`. Consommée par `BP_EnemyBase.SpawnTankShockwave`, **sous la garde `ArchetypeIndex == 2`** : Grunt et Shooter ne la lisent jamais. L'épicentre est **figé au spawn** (entrée en `Windup`) et ne suit pas le Tank : la zone est décidée à l'avance, donc esquivable |
+| `Tank_ShockwaveMaxRadius` | **950** | uu | ⚠️ À CALIBRER | *(neuve, J17quater ; `400 → 550` le 2026-08-24 — « une bien plus grosse onde de choc »)* rayon final de l'onde de choc du slam. **Vit sur `BP_TankShockwave` en `Instance Editable`, catégorie `Combat`** — pas dans le DataAsset : c'est une propriété de l'onde, pas de l'ennemi. **La même variable pilote le rayon de dégâts (`TryHitPlayer`) ET l'échelle de l'anneau de télégraphe (`EventBeginPlay`, `MaxRadius / 50`)** : les deux ne peuvent pas diverger. ⚠️ **La règle « MaxRadius = AttackRange » du J17quater est PÉRIMÉE** — depuis que l'épicentre part devant, la portée de frappe est `ForwardOffset + MaxRadius` (cf. `Tank_AttackRange`) |
+| `Tank_ShockwaveExpandTime` | **0.35** | s | ⚠️ À CALIBRER | *(neuve, J17quater)* temps que met le front à passer de `0` à `MaxRadius`, **après** la fin du windup. ⚠️ **Vitesse du front = `950 / 0.35` = 2714 uu/s — c'est désormais PLUS RAPIDE que le sprint du joueur (1900–2300 uu/s constatés).** Depuis le passage de `MaxRadius` à 950 (J17sexies), **on ne peut plus distancer le front une fois qu'il est parti** : l'esquive se fait pendant les **1,2 s de télégraphe**, en sortant de l'anneau, plus en fuyant l'onde. C'est jouable — sortir de 1200 uu en 1,2 s demande 1000 uu/s, largement sous le sprint — mais **c'est un changement de nature de l'esquive, à valider manette en main**. Curseur pour revenir à une onde fuyable : `ExpandTime` à **0.50** (front à 1900 uu/s). Calé **sous** `attackDuration` (0.467) pour que l'onde ait fini de s'étendre avant que le Tank ne sorte de son état `Attack` |
+| `Tank_AttackRange` | **700** | uu | ⚠️ À CALIBRER | `DA_Enemy_Tank.attackRange`, `150 → 400` puis **`400 → 700`** le 2026-08-24 (*« recule encore un peu plus le Tank quand il attaque, il a des grands bras »*). **Contrôle de cohérence à refaire à chaque changement de l'une des trois valeurs** : portée de frappe maximale = `ForwardOffset + MaxRadius` = `250 + 550` = **800 uu**, donc `AttackRange = 700 < 800` — le Tank arme toujours dans une zone où il peut effectivement toucher, avec **100 uu de marge**. Côté contact, l'onde couvre aussi `550 − 250` = **300 uu derrière l'épicentre**, c'est-à-dire 300 uu derrière le Tank : il n'est pas inoffensif au corps-à-corps. ⚠️ **Conséquence de comportement à juger manette en main** : `BP_EnemyBase.UpdateAI` coupe l'`AddMovementInput` dès que le joueur est **dans** `AttackRange` — le Tank se **fige donc à 700 uu (7 m)** et n'entre plus au corps-à-corps. `acceptanceRadius` (140) **n'est lu nulle part dans `BP_EnemyBase`** (vérifié graphe par graphe le 2026-08-24) : ce n'est pas lui qui gouverne l'approche |
+| `Tank_ShockwaveLaunchHorizontal` | **1200** | uu/s | ⚠️ À CALIBRER | *(neuve, J17quater ; `0 → 1200` le 2026-08-24 — « une explosion en son centre qui propulse le joueur »)* projection **radiale** du joueur au passage de l'onde. Direction = `Normalize(PlayerLocation − Epicentre)` **avec Z forcé à 0** : le joueur part en s'éloignant du centre, sur la ligne épicentre→joueur. **Repli explicite** si le joueur est pile sur l'épicentre (`longueur XY ≤ 1 uu`) : le `ForwardVector` de l'onde, qui vaut le `ForwardVector` du Tank au moment du spawn. Appliquée dans `ApplyShockwaveHit`, **sous la même garde `bHasHit`** que les dégâts : une seule projection par slam |
+| `Tank_ShockwaveLaunchVertical` | **500** | uu/s | ⚠️ À CALIBRER | *(neuve, J17quater ; `0 → 500` le 2026-08-24)* composante verticale du même levier. `LaunchCharacter` est appelé avec **`bXYOverride = true` et `bZOverride = true`** : l'impulsion **remplace** la vélocité du joueur, elle ne s'y ajoute pas — sinon un joueur lancé à 2000 uu/s ne sentirait rien |
 | `HitFlash_Duration` | 0.08 | s | **INACTIVE** | flash blanc à l'encaissement. `M_Toon_Enemy` existe depuis le J12 mais **n'expose pas** `HitFlash` : une clé qui ne pilote rien est le piège `12_PIEGES §6.24`, le paramètre se posera avec le code qui l'anime (J14) |
 | `Death_RagdollDuration` | **1.5** | s | **VALIDÉ** | **`D67`** — durée du ragdoll avant le dissolve. **Rallumée le 2026-08-21 (J12bis)** après réparation de l'échelle. **`0` coupe toute simulation physique** dans `Die()` : ce n'est pas une durée nulle, c'est un `Branch` — aucun `SetSimulatePhysics`, aucun changement de profil de collision, le dissolve enchaîne directement. C'est la sortie de secours de `D67`, et elle a servi le jour même de son écriture (cf. l'encadré) |
 | `Death_DissolveDuration` | 0.5 | s | À CALIBRER | durée du fondu de disparition, **après** le ragdoll. Mort totale = `Death_RagdollDuration + Death_DissolveDuration` = **2.0 s** |
@@ -2106,3 +2165,6 @@ Cf. `Docs/11_ARBITRAGES.md D1` pour la règle complète de portée des données.
 | — | — | — | — | *(à remplir au prochain playtest)* | — |
 | 2026-08-24 | `AimLeadFactor` Grunt (§13) | `0.45` | **`2.0`** | **Demande de Louis (J17)** : *« fais en sorte que le Grunt prédise la position où tu vas pour dash correctement dans ta trajectoire, pour le rendre un peu plus fort »*. `ComputeAim` prédisait **déjà**, mais son horizon de temps est `distance / ChargeSpeed` = **0.25 s**, alors que le délai réel avant contact est `AttackWindupTime (0.32) + trajet (0.21)` = **0.525 s** : il ignorait le télégraphe. Ratio d'interception exacte = **2.10**. À `2.0` il vise 750/1150/1500 uu devant un joueur à 1500/2300/3000 uu/s, contre un déplacement réel de 788/1208/1576 — **~5 % sous l'interception parfaite** | ⚠️ À CALIBRER |
 | 2026-08-24 | Tank : `MoveSpeed` · `AttackRange` · `AttackWindupTime` (§13) | `150` · `350` · `0.8` | **`350` · `150` · `1.2`** | **1ᵉʳ playtest du Tank par Louis**, trois défauts, trois causes distinctes. (1) *« il faut qu'il se déplace au moins deux fois plus vite »* → `MoveSpeed` **×2.3**. (2) *« plein d'animations cancel, ça se lance puis se cancel au milieu de nulle part »* → `A_Tank_SlamWindup` dure **1.200 s mesurées** contre `AttackWindupTime` = 0.8 : le clip était **coupé à 67 %**. Durées désormais calées sur les clips mesurés (Slam 0.467, Stagger 0.800). (3) *« je ne prends aucun dommage »* → l'AoE du slam vaut `CapsuleRadius + 55` = **150 uu**, mais il armait à **350** : il frappait dans le vide. **Prouvé en PIE après correction : 100 → 0 PV par paliers de 30.** ⚠️ Effet de bord : `A_Tank_Walk` implique 136 uu/s au sol, donc à 350 les pieds patinent **×2.6** | ⚠️ À CALIBRER |
+| 2026-08-24 | Tank : `AttackRange` (§13) + `Tank_ShockwaveMaxRadius` · `_ExpandTime` · `_LaunchHorizontal` · `_LaunchVertical` (clés neuves) | `150` · — · — · — · — | **`400`** · **`400`** uu · **`0.35`** s · **`0`** · **`0`** | **J17quater — arbitrage de Louis : « l'onde de choc est du GAMEPLAY, pas un décor », et « le Tank frappe de plus loin ».** Les dégâts du slam ne viennent plus du `SphereTrace` de `TickAttack` mais de `BP_TankShockwave`, spawné **au début du windup** et qui frappe quand son front atteint le joueur. `AttackRange` doit **égaler** `MaxRadius` : c'est la seule valeur qui ne fait ni armer trop tard, ni frapper dans le vide. `ExpandTime 0.35` place la fin de l'expansion **sous** `attackDuration` (0.467). Les deux `Launch*` sont **câblés et laissés à 0** — projeter le joueur lui retire le contrôle, et `SPEC_ENEMIES §6` ne demande que dégâts + −60 % de vitesse. ⚠️ **Non joué** — à valider manette en main, notamment le fait que le Tank se **fige désormais à 400 uu** au lieu de 150 | ⚠️ À CALIBRER |
+| 2026-08-24 | Tank : `AttackRange` · `Damage` (§13) + `Tank_ShockwaveForwardOffset` (clé neuve) · `_MaxRadius` · `_LaunchHorizontal` · `_LaunchVertical` | `400` · `30` · — · `400` · `0` · `0` | **`700`** · **`80`** · **`250`** uu · **`550`** uu · **`1200`** uu/s · **`500`** uu/s | **J17quinquies — Louis a JOUÉ l'onde de choc et a donné cinq corrections.** *« il tape pas devant lui mais sur lui »* → l'épicentre passe de `GetActorLocation()` à `GetActorLocation() + Forward × 250`, toujours projeté au sol (`− capsuleHalfHeight`), **figé au spawn** : la zone est décidée à l'avance, donc esquivable. L'**anneau visuel et la zone de dégâts ne peuvent pas diverger** — ils lisent tous deux la transform de l'acteur `BP_TankShockwave`, c'est le décalage du **spawn** qui les déplace ensemble. *« l'onde devrait mettre plus de dégât genre 80 »* → `attackDamage 30 → 80` (⚠️ joueur à 100 PV). *« une explosion en son centre qui propulse le joueur »* → `Launch*` activés, direction **radiale horizontale** `Normalize(Player − Épicentre)` avec `Z = 0`, repli sur le `ForwardVector` si le joueur est pile au centre, `bXYOverride`/`bZOverride` passés à **true**. *« une bien plus grosse onde »* → `MaxRadius 400 → 550`, front à `550/0.35` = **1571 uu/s**, toujours sous le sprint du joueur. *« il peut attaquer de loin, il a des grands bras »* → `AttackRange 400 → 700`, cohérent avec la portée réelle `250 + 550 = 800`. ⚠️ **Effet de bord assumé : le Tank se fige désormais à 7 m.** **Non joué** | ⚠️ À CALIBRER |
+| 2026-08-24 | `Tank_WalkStrideSpeed` (§13) | *(clé neuve)* | **`136`** uu/s | **J17ter** — paie l'effet de bord de la ligne précédente. `A_Tank_Walk` et `A_Tank_Idle` sont branchés dans `ABP_Enemy` sous un sélecteur `ArchetypeIndex == 2`, et le `PlayRate` du cycle de marche est **calculé** (`Speed / 136`) au lieu d'être figé : à `MoveSpeed = 350` il vaut **2.574** tout seul, et il suivra `MoveSpeed` si Louis le retouche. Littéral de pin, comme le seuil `10.0` du fond de cascade du même graphe. **Non joué** — reste à juger si un cycle lourd lu à `2.574×` trottine | ⚠️ À CALIBRER |
