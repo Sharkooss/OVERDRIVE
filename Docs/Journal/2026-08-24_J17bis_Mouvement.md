@@ -137,7 +137,31 @@ symptômes** — c'est pourquoi il paraissait incompréhensible.
 **Balayage des 4 composants de mouvement** (le corollaire que `§6.33` impose désormais) :
 `BPC_Slide.SlideStep`/`InitSlideHeading` et `BPC_Dash.EndDash` utilisent bien les vecteurs de
 l'acteur, mais **uniquement en repli quand la vitesse est nulle** — c'est correct.
-**Plus aucune trace de détection ne dépend de l'orientation.**
+
+### 🔴 ANNULÉ le jour même — le correctif a dégradé le jeu
+
+> *« euh là le wall ride c'est pire qu'avant, je me décroche encore plus en regardant moins le mur,
+> c'est n'importe quoi. Corrige-moi ça de suite, ou si tu ne sais pas le corriger, alors remets
+> comme avant, mais ne me laisse pas ça comme ça. »*
+
+**Restauré à l'identique** (commit `14b668b`), vérifié par relecture du graphe : `GetActorRightVector`
+rebranché, les 3 nœuds ajoutés supprimés, zéro orphelin, structure identique à l'original.
+`WallJump` et plafond de pente **non touchés** — ils vivent ailleurs.
+
+**Mon erreur d'analyse, et elle est nette : Louis parlait de DÉCROCHAGE, j'ai corrigé l'ACCROCHAGE.**
+Ce sont deux chemins de code distincts — `DetectWall` acquiert, `CheckDetachInput` relâche
+(`LookAway`, 90°, **immédiat**, `D56`). Deux mécanismes plausibles, **aucun mesuré, donc aucun
+retenu** :
+
+1. l'acquisition devenait permissive au regard alors que le décrochage **punit toujours** de
+   regarder ailleurs → on s'accrochait pour se faire lâcher aussitôt ;
+2. `Normalize2D` ne rend peut-être pas un vecteur **unitaire** en chute, ce qui **raccourcirait** la
+   trace au lieu de l'allonger — l'inverse de l'effet voulu, et pire à grande vitesse.
+
+**Le vrai manquement est de méthode.** `R12` impose la sonde avant le correctif ; j'ai livré deux
+passes d'affilée sur une lecture de graphe, dont une qui a dégradé un système validé. Le défaut
+d'origine est **toujours là** et reste à traiter — avec une sonde qui affiche les 4 conditions
+d'`IsValidWall`, une manche de Louis, et un chiffre. Pas une troisième lecture.
 
 ---
 
@@ -150,7 +174,7 @@ l'acteur, mais **uniquement en repli quand la vitesse est nulle** — c'est corr
 | `§5.160` | un mur d'encadrement doit être parallèle à la course ; sonder une porte par une **coupe** |
 | `§5.161` | une variable ajoutée par outil n'est pas lisible depuis un autre Blueprint |
 | `§5.162` | une variable neuve vaut 0 sur le template du composant, même si le CDO est bon |
-| `§6.33` | corriger une trace sans corriger ses jumelles laisse le bug sur l'autre moitié |
+| `§6.33` | corriger une trace sans corriger ses jumelles laisse le bug sur l'autre moitié ⚠️ *le correctif qui l'a motivé a été annulé — voir §3* |
 
 ## Valeurs modifiées
 
