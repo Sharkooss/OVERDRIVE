@@ -138,7 +138,7 @@ Seuls **Shooter** et **Tank** ont un `ST_Enemy_*`.
 | `BP_Checkpoint` | Trigger. Sauvegarde position + état de run |
 | `BP_LevelEndTrigger` | Fin de niveau |
 | `BP_SpeedGate` | Porte / booster de couloir de vitesse. Ne s'ouvre qu'au-dessus d'un seuil de vitesse, sinon bloque |
-| `BP_LightingRig` | **1 par niveau.** Lit un `PDA_WorldData` et pousse l'ambiance dans `MPC_Global` (`SunDirection`, `SunColor`, `AmbientColor`, `FogColor`, `WorldTint`). Aucune lumière dynamique (rendu Unlit) |
+| `BP_LightingRig` | ✅ **Créé le 2026-08-24** — `Art/Lighting/BP_LightingRig`. **1 par niveau.** Porte les **4 composants d'éclairage** (`Sun` DirectionalLight · `Sky` SkyLight · `Atmosphere` SkyAtmosphere · `HeightFog`), lit son `PDA_WorldData` au `BeginPlay`, applique couleur / intensité / rotation du soleil, intensité et recapture du ciel, densité et couleur du fog, puis pousse les 5 vecteurs dans `MPC_Global` (`SunColor`, `SunDirection`, `AmbientColor`, `FogColor`, `WorldTint`). ⚠️ **La mention « aucune lumière dynamique (rendu Unlit) » était la description v1 et est caduque** : `11_ARBITRAGES D2/D33` a rebasculé le projet en **rendu éclairé**, et ce rig porte la seule lumière à ombres du niveau (`SPEC_ART_DIRECTION §5.5`) |
 
 ### `Content/OVERDRIVE/UI/`
 | Asset | Rôle |

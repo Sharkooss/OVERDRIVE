@@ -74,12 +74,13 @@ un fichier dont on sait qu'il marche plutôt qu'à une doc.
 
 ## Ce qui n'est PAS fait
 
-- **L'import UE.** Éditeur fermé. Reste à faire au J15 : import des 16, relecture des dimensions
-  dans le moteur, pose des presets de collision (`OD_LevelGeo` sur les 16), Nanite off, puis mise à
-  jour du tableau d'état de §3 et de la case J15 de la roadmap.
-- **Aucun `MI_`.** Dette du lot 1, toujours ouverte : les modules seront gris à l'import tant que les
-  10 instances de `PALETTE.md` n'existent pas.
-- **Aucun module posé dans un niveau.** C'est le J15.
+- ~~**L'import UE.**~~ ✅ **Fait le jour même**, éditeur rouvert — voir
+  `2026-08-24_J15_Import_Et_Materiaux.md`. Les 16 sont dans le moteur, relus asset par asset,
+  preset `OD_LevelGeo` posé. **Le kit est complet : 23/23.**
+- ~~**Aucun `MI_`.**~~ ✅ **Dette du lot 1 soldée le jour même** : `M_Env_Base`, `M_Env_Emissive`
+  et 13 `MI_Env_*` créés, assignés aux 63 meshes d'environnement.
+- **Aucun module posé dans un niveau.** C'est la suite du J15.
+- **L'aspect n'est vu par personne** — les intensités d'émissif restent à trancher en jeu.
 
 ## Correction de doc
 

@@ -269,6 +269,35 @@ Sauvegardé en preset, **identique dans les 8 niveaux**. Seul le `PDA_WorldData`
 
 ### 5.4 `BP_LightingRig` — un actor, un DataAsset
 
+> **✅ Créé le 2026-08-24** — `Content/OVERDRIVE/Art/Lighting/BP_LightingRig`, avec `PDA_WorldData`
+> et **ses 4 instances** (`DA_World_W1_Ascension`, `DA_World_W2_Redline`, `DA_World_Boss01`,
+> `DA_World_Boss02`). Journal : `Docs/Journal/2026-08-24_J15_LightingRig.md`.
+>
+> **Composants** : `Sun` (DirectionalLight) · `Sky` (SkyLight) · `Atmosphere` (SkyAtmosphere) ·
+> `HeightFog`. Les réglages **invariants** du tableau §5.1 sont posés **sur les composants**
+> (Movable, `castShadows`, `lightSourceAngle 1.5`, `dynamicShadowDistanceMovableLight 20000`,
+> `bCastVolumetricShadow ✘`, `SLS_CapturedScene` + `bRealTimeCapture`, `multiScatteringFactor 0.75`,
+> `fogHeightFalloff 0.15`, `startDistance 2000`, `directionalInscatteringExponent 4.0`,
+> `bEnableVolumetricFog ✘`). Ce qui **change d'un monde à l'autre** vient du DataAsset au `BeginPlay`
+> — et de nulle part ailleurs. Graphe : **29 nœuds**, compile en `warnings_as_errors`.
+>
+> ⚠️ **L'étape 2 ci-dessous — `SkyAtmosphere ← SkyZenithColor, SkyHorizonColor` — n'est PAS
+> implémentable en Blueprint.** `USkyAtmosphereComponent` n'expose **aucun** setter de couleur
+> (le seul nœud disponible est `GetSkyAtmosphereComponent`) : son ciel est physique, dérivé du
+> Rayleigh scattering et de la couleur du soleil. La teinte du ciel par monde passe donc
+> effectivement par `SunColor` + `FogColor` + `FogDensity`. Les deux champs restent dans
+> `PDA_WorldData` comme intention chiffrée. **Ce n'est pas un oubli, c'est une limite du moteur.**
+>
+> ✅ **`SunDirection` poussé dans `MPC_Global` est dérivé** du `GetForwardVector` du composant `Sun`
+> **après** `SetWorldRotation` — donc de la vraie orientation de la lumière. Le champ
+> `PDA_WorldData.SunDirection` est **supprimé** (`08_DATA_SCHEMAS §3`) : deux sources pour la même
+> information auraient fini par diverger sans que rien ne le signale.
+>
+> ❌ **Non vérifié : le rendu.** Aucun `BP_LightingRig` n'est posé dans un niveau, donc le
+> `BeginPlay` n'a jamais tourné. Ce qui **est** vérifié : les 4 composants et leurs réglages relus
+> un par un, le graphe recompté à 29 nœuds, la compilation propre `warnings_as_errors`, et les
+> 4 DataAssets relus champ par champ.
+
 `BP_LightingRig` possède les 4 composants d'éclairage et une variable `WorldData : PDA_WorldData`
 (Instance Editable). Au `BeginPlay` :
 
@@ -341,6 +370,38 @@ Masters à créer dans `Content/OVERDRIVE/Art/Materials/Master/` :
 | `M_Player` | **Default Lit** / Opaque | `SuitColor`, `PanelColor`, `AccentColor`, `GloveColor`, `HeatEmissiveColor`, `HeatRatio` (lu dans `MPC_Global`), `Roughness` |
 | `M_Sign` | Unlit / Masked | `PanelColor`, `GlyphColor`, `GlyphTexture` (`T_Chevron_M`), `ScrollSpeed`, `EmissiveIntensity` (0–8) |
 | `M_Hologram` | Unlit / **Translucent Additive** | `HoloColor`, `Opacity`, `ScanlineDensity`, `ScanlineSpeed`, `FresnelPower`, `GlitchAmount`, `GlitchSpeed` |
+
+> **✅ `M_Env_Base` et `M_Env_Emissive` créés le 2026-08-24** — avancés du J22 à la demande de Louis,
+> pour que le kit modulaire ne soit pas gris pendant le blockout du J15.
+> Journal : `Docs/Journal/2026-08-24_J15_Import_Et_Materiaux.md`.
+>
+> | Master | Domaine / Blend / Shading | Paramètres réellement exposés | Expr. |
+> |---|---|---|---|
+> | `M_Env_Base` | Surface / Opaque / **Default Lit** | `BaseColor` (Vector, `01 - Surface`) · `Metallic` 0 · `Specular` 0.2 · `Roughness` 0.75 | 4 |
+> | `M_Env_Emissive` | Surface / Opaque / **Unlit** | `EmissiveColor` (Vector, `02 - Emissive`) · `Intensity` 8.0 · `PulseSpeed` 0 · `PulseAmount` 0 (`03 - Pulse`) | 12 |
+>
+> **Volontairement plus pauvres que la table ci-dessus.** `EdgeAccentColor`, `EdgeAccentWidth`,
+> `bEdgeAccent`, `FakeAO_VC`, `TintVariation_VC` **ne sont pas posés** : ils produisent un liseré par
+> masque de position monde, or §6.1 autorise explicitement l'autre voie — *« ou par un mesh dédié
+> posé dessus »* — et **c'est celle que le kit emploie déjà**, ses liserés étant des tranches de
+> géométrie avec leur propre slot. Ces paramètres ne piloteraient rien : `12_PIEGES §6.24`, une clé
+> que personne ne lit est un piège. Idem pour `ScrollSpeed` / `bUseAlphaMask` sur l'émissif — le
+> projet n'a aucune texture et son plafond est de 6 (§12.4).
+>
+> **La pulsation est neutre au repos**, même construction que la chaleur de l'arme (§6.4.3) :
+> `facteur = 1 + PulseAmount × sin(Time × PulseSpeed)`, donc `PulseAmount = 0` ⇒ facteur = 1
+> **exactement**. Les instances non pulsées traversent la chaîne sans en subir l'effet : un seul
+> master à maintenir, aucune régression possible sur celles qui ne pulsent pas.
+>
+> **13 `MI_Env_*`** dans `Art/Materials/Instances/`, assignées aux **63** meshes d'environnement
+> (23 modules + 40 props). Table complète et arbitrages : `SPEC_LEVELDESIGN §5.2.1`. Valeurs saisies
+> en **linéaire** (`PALETTE §8`, et §6.4 ci-dessous) — contrôle discriminant :
+> `MI_Env_White_Structure` doit rendre `(0.8469, 0.8632, 0.9047)`. S'il rend `(0.929, 0.937, 0.957)`,
+> le HEX sRGB a été recopié tel quel.
+>
+> ❌ **Non vérifié : l'aspect** (`12_PIEGES §5.117`). Ce qui est vérifié : les deux masters compilent,
+> leurs pins sont relus un par un, les 13 instances ont le bon parent et les bonnes valeurs, et les
+> 63 meshes portent le bon `MI_` sur chaque slot.
 
 Masters utilitaires : `M_Dev_Grid` (blockout, checker procédural, **Default Lit**), `PP_ToonPost` (§4),
 `PP_SpeedLines`, `DEC_LaserScorch`, `DEC_ShadowBlob` *(supprimé — l'ombre est réelle en v2)*.

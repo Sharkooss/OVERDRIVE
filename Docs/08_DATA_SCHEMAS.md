@@ -336,17 +336,44 @@ Lue par `BP_LightingRig`, qui pousse les valeurs dans `MPC_Global` au `BeginPlay
 
 | Champ | Type | Note |
 |---|---|---|
-| `WorldID` | Name | ex. `W1_Neon` |
-| `DisplayName` | Text | |
-| `DominantColor` | Linear Color | dominante de l'ambiance (token `PALETTE.md`) |
-| `AccentColors` | Array\<Linear Color\> | accents autorisés — **jamais** les couleurs réservées au gameplay (cf. `11_ARBITRAGES D3`) |
-| `FogColor` | Linear Color | poussé dans `MPC_Global.FogColor` |
-| `AmbientColor` | Linear Color | poussé dans `MPC_Global.AmbientColor` |
-| `SunDirection` | Vector | direction du `N·L` simulé (rendu Unlit, cf. `11_ARBITRAGES D2`) |
-| `SunColor` | Linear Color | poussé dans `MPC_Global.SunColor` |
-| `EmissiveIntensity` | Float | multiplicateur global des émissifs de l'ambiance |
-| `WorldTint` | Linear Color | poussé dans `MPC_Global.WorldTint` |
-| `MusicTrack` | soft ref (`MU_*`) | musique de l'ambiance |
+> **✅ Créée le 2026-08-24**, avec ses **4 instances**. `Data/DataAssets/PDA_WorldData` +
+> `DA_World_W1_Ascension`, `DA_World_W2_Redline`, `DA_World_Boss01`, `DA_World_Boss02`.
+> Les 17 champs ci-dessous sont ceux qui existent réellement, tous `Instance Editable`.
+> Journal : `Docs/Journal/2026-08-24_J15_LightingRig.md`.
+
+| Champ | Type | Catégorie | Note |
+|---|---|---|---|
+| `WorldID` | Name | `01 - Identite` | ex. `W1_Ascension` |
+| `DisplayName` | Text | `01 - Identite` | |
+| `SunRotation` | Rotator | `02 - Soleil` | **rotation réelle du `DirectionalLight`.** W1 : `−48 / −35` (`SPEC_ART_DIRECTION §5.1`) |
+| `SunIntensity` | Float | `02 - Soleil` | lux. W1 : `6.0` |
+| `SunColor` | Linear Color | `02 - Soleil` | appliquée au `DirectionalLight` **et** poussée dans `MPC_Global.SunColor` |
+| `SkyIntensity` | Float | `03 - Ciel` | W1 : `1.8` |
+| `SkyZenithColor` | Linear Color | `03 - Ciel` | ⚠️ **donnée seule, non appliquée** — voir la note ci-dessous |
+| `SkyHorizonColor` | Linear Color | `03 - Ciel` | ⚠️ idem |
+| `FogDensity` | Float | `04 - Fog` | appliquée au `ExponentialHeightFog` |
+| `FogColor` | Linear Color | `04 - Fog` | appliquée au fog **et** poussée dans `MPC_Global.FogColor` |
+| `AmbientColor` | Linear Color | `05 - Couleurs` | poussée dans `MPC_Global.AmbientColor` |
+| `DominantColor` | Linear Color | `05 - Couleurs` | dominante de l'ambiance (token `PALETTE.md`) |
+| `WorldTint` | Linear Color | `05 - Couleurs` | poussée dans `MPC_Global.WorldTint` |
+| `SignageAccentColor` | Linear Color | `05 - Couleurs` | accent de signalétique du monde (`PALETTE §4`) |
+| `AccentColors` | Array\<Linear Color\> | `05 - Couleurs` | accents autorisés — **jamais** les couleurs réservées au gameplay (`11_ARBITRAGES D3`) |
+| `EmissiveIntensity` | Float | `05 - Couleurs` | multiplicateur global des émissifs de l'ambiance |
+| `MusicTrack` | `SoundBase` | `06 - Audio` | musique de l'ambiance |
+
+> **`SunDirection` (Vector) est SUPPRIMÉ du schéma le 2026-08-24.** `SPEC_ART_DIRECTION §5.4`
+> signalait déjà que sa définition v1 (« direction du `N·L` simulé, rendu Unlit ») était caduque.
+> `SunRotation` le remplace comme champ auteur, et **`BP_LightingRig` dérive la direction du
+> composant `Sun` *après* l'avoir tourné** — donc du vrai soleil. Un champ recopié à la main aurait
+> pu diverger de la rotation sans que rien ne le signale. `MPC_Global.SunDirection` **existe
+> toujours** et reçoit cette direction dérivée : c'est une sortie, plus une entrée.
+
+> ⚠️ **`SkyZenithColor` / `SkyHorizonColor` ne sont appliquées à rien** — et c'est une limite du
+> moteur, pas un oubli. `USkyAtmosphereComponent` **n'expose aucun setter Blueprint de couleur**
+> (le seul nœud disponible est `GetSkyAtmosphereComponent`) : le ciel y est physique, dérivé du
+> Rayleigh scattering et de la couleur du soleil. La teinte du ciel par monde passe donc par
+> `SunColor` + `FogColor` + `FogDensity`, qui sont, eux, appliqués. Les deux champs restent comme
+> **intention de design chiffrée** (`PALETTE §4`) et pour un futur `PP_ToonPost`. **[À CALIBRER]**
 
 ### `PDA_UpgradeDefinition`
 Une instance par upgrade (`DA_Upg_MaxSpeed_Common`, `DA_Upg_ThermalCore_Epic`, …).
@@ -440,11 +467,11 @@ c'est le levier de tuning le plus rapide.
 | `DamageFlash01` | Scalar | `BPC_Health` | ⏳ créé, aucun écrivain — le flash de dégât du J14 est un **widget** (`SPEC_CAMERA_JUICE §9`) |
 | `DashFlash` | Scalar | `BPC_Dash` | ⏳ créé, aucun écrivain |
 | `DamageVignette` | Scalar | `BPC_Health` | ⏳ créé, aucun écrivain |
-| `WorldTint` | Vector | `BP_LevelManager` | ⏳ créé, aucun écrivain |
-| `SunDirection` | Vector | `BP_LightingRig` (depuis `PDA_WorldData`) | ⏳ créé, aucun écrivain |
-| `SunColor` | Vector | `BP_LightingRig` (depuis `PDA_WorldData`) | ⏳ créé, aucun écrivain |
-| `AmbientColor` | Vector | `BP_LightingRig` (depuis `PDA_WorldData`) | ⏳ créé, aucun écrivain |
-| `FogColor` | Vector | `BP_LightingRig` (depuis `PDA_WorldData`) | ⏳ créé, aucun écrivain |
+| `WorldTint` | Vector | **`BP_LightingRig`** (depuis `PDA_WorldData`) | ✅ **écrit au `BeginPlay` du rig** (2026-08-24). *(Le porteur annoncé était `BP_LevelManager` ; c'est le rig qui l'écrit, avec les 4 autres, pour que l'ambiance parte d'une seule source.)* |
+| `SunDirection` | Vector | `BP_LightingRig` | ✅ **écrit au `BeginPlay`** — **dérivé du `GetForwardVector` du composant `Sun` après rotation**, pas recopié d'un champ (le champ `PDA_WorldData.SunDirection` est supprimé, cf. §3) |
+| `SunColor` | Vector | `BP_LightingRig` (depuis `PDA_WorldData`) | ✅ **écrit au `BeginPlay` du rig** (2026-08-24) |
+| `AmbientColor` | Vector | `BP_LightingRig` (depuis `PDA_WorldData`) | ✅ **écrit au `BeginPlay` du rig** (2026-08-24) |
+| `FogColor` | Vector | `BP_LightingRig` (depuis `PDA_WorldData`) | ✅ **écrit au `BeginPlay` du rig** (2026-08-24) |
 
 > ⚠️ **Un paramètre « créé mais que personne ne lit » est le piège `12_PIEGES §6.24`** — une clé de
 > tuning sans effet. Les 9 lignes `⏳` sont **assumées** : leur écrivain n'existe pas encore

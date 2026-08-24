@@ -99,6 +99,30 @@ de la signalétique.** Un `PDA_WorldData` par ambiance, poussé dans `MPC_Global
 | Soleil | `#FFF6E0`, zénith | `#FFE0B0`, rasant | `#F0E8FF`, diffus | `#FFD0B0`, contre-jour |
 | Fog density | 0.008 | 0.012 | 0.010 | 0.015 |
 
+### 4.1 Valeurs d'éclairage chiffrées — saisies dans les 4 `DA_World_*` le 2026-08-24
+
+Ce tableau n'existait pas : « rasant », « diffus » et « contre-jour » ne sont pas des nombres, et
+`BP_LightingRig` en a besoin. **Seule la colonne World 1 est spécifiée** (`SPEC_ART_DIRECTION §5.1`) ;
+les trois autres sont une **première traduction de l'intention, à régler en jeu**.
+
+| | World 1 — *Ascension* | World 2 — *Redline* | Boss 01 | Boss 02 |
+|---|---|---|---|---|
+| `SunRotation` (Pitch / Yaw) | **−48° / −35°** | −18° / −120° **[À CALIBRER]** | −70° / 20° **[À CALIBRER]** | −12° / 165° **[À CALIBRER]** |
+| `SunIntensity` (lux) | **6.0** | 6.0 **[À CALIBRER]** | 5.0 **[À CALIBRER]** | 7.0 **[À CALIBRER]** |
+| `SkyIntensity` | **1.8** | 1.8 **[À CALIBRER]** | 2.2 **[À CALIBRER]** | 1.6 **[À CALIBRER]** |
+| `FogColor` | `#DCEBFA` | `#FFE8D4` | `#E4DCFA` | `#FFD4C4` |
+| `AmbientColor` | `#C4CBDE` | `#D8C4BC` | `#BCB4D8` | `#D4B8B0` |
+| `DominantColor` | `#EDEFF4` | `#F0EAE6` | `#E8E4F4` | `#F4E6E2` |
+| `WorldTint` | `#FFFFFF` | `#FFFFFF` **[À CALIBRER]** | `#FFFFFF` **[À CALIBRER]** | `#FFFFFF` **[À CALIBRER]** |
+
+`FogColor` reprend la **couleur d'horizon** de chaque monde, et `AmbientColor` sa couleur d'**ombre** :
+c'est l'ambiante qui remplit les ombres, elle doit donc porter leur teinte. `WorldTint` reste neutre
+partout — la couleur du monde vient de la lumière, pas d'un filtre global.
+
+> ⚠️ **`SkyZenithColor` et `SkyHorizonColor` sont saisies mais ne pilotent rien pour l'instant** :
+> `USkyAtmosphereComponent` n'expose aucun setter de couleur en Blueprint. Le ciel réel est produit
+> par `SunColor` + le fog. Détail : `08_DATA_SCHEMAS §3`.
+
 \* En World 2 la signalétique passe au magenta **et les accents du joueur passent au blanc pur**
 pour rester distincts. C'est le seul cas où une couleur réservée change de main.
 Il est documenté ici et nulle part ailleurs.
