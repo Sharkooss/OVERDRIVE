@@ -39,11 +39,21 @@ mur de wall ride qu'on ne peut pas atteindre en `Falling` · descente qui se ter
 g_effectif = 980 uu/s²  ×  Gravity (2.4)                 = 2352 uu/s²      [07_TUNING §2]
 h_saut     = Jump_ZVelocity² / (2 × g_eff) = 900² / 4704 = 172 uu          [§6]
 t_air_saut = 2 × Jump_ZVelocity / g_eff    = 1800 / 2352 = 0.765 s
-h_walljump = WallJump_ZVelocity² / (2×g_eff) = 800²/4704  = 136 uu          [§9]
-t_air_wj   = 2 × 800 / 2352                              = 0.680 s
+h_walljump = WallJump_ZVelocity² / (2×g_eff) = 1200²/4704 = 306 uu          [§9]
+t_air_wj   = 2 × 1200 / 2352                             = 1.020 s
 v_dash     = Dash_Distance / Dash_Duration = 900 / 0.16   = 5625 uu/s       [§8]
 t_chute(h) = √( 2h / g_eff ) = √( h / 1176 )
 ```
+
+> ⚠️ **Corrigé le 2026-08-24 — `h_walljump` annonçait 136 uu, la vraie valeur est 306.**
+> Le chiffre avait été calculé sur `WallJump_ZVelocity = 800`. Or **`D48` a porté cette clé à 1200
+> au J6** (`07_TUNING §9`, statut VALIDÉ) et cette section n'a jamais suivi. Un wall jump monte
+> donc **plus haut qu'un saut simple** (306 contre 172), pas moins.
+> Conséquence de conception : sur l'écartement de référence de **1000 uu** (`07_TUNING §17`),
+> `WallJump_AwayVelocity = 1000` fait traverser le couloir en **~1.0 s**, soit exactement `t_air_wj`.
+> **Le joueur atteint le mur d'en face au sommet de sa courbe** : une chaîne de murs opposés est
+> un **ascenseur à +306 uu par saut**. C'est la base des deux ascensions de `L_W1_01_Ignition`.
+
 
 ### 2.2 Distance parcourue (LE tableau)
 
@@ -100,7 +110,7 @@ Vérification : `1600 uu Safe → 1600 / 0.5355 = 2988 → 3000` · `3200 uu Spe
 |---|---|---|
 | `MaxStepHeight` (marche) | **50 uu** | franchi sans saut, sans perte de vitesse → **taille max d'un décalage de sol** |
 | Saut simple | **172 uu** | rebord confortable : **150 uu** |
-| Wall jump | **136 uu** au-dessus du point d'accroche | chaîne murs opposés : +136 par saut |
+| Wall jump | **306 uu** au-dessus du point d'accroche | chaîne murs opposés : **+306 par saut** — c'est ce qui rend une **ascension** au wall jump viable (`BLOCKOUT_W1_01 §1.2`) |
 | Dash aérien vertical | ≈ +900 uu si `DashDir.Z = 1` (hors sol, `Dash_ZLockOnGround`) | consomme la charge, cooldown 1.4 s |
 | Wall ride 1.0 s | **−44 uu** (`+250×t − ½×588×t²`, `WallRide_GravityScale = 0.25`) | quasi horizontal |
 | Wall ride 1.5 s | −287 uu | |
@@ -168,7 +178,7 @@ Exception : `Pillar`, `Arch`, `Gate` → pivot **bas / centre** (symétriques, t
 | 16 | `SM_Module_Arch_1600` | 400 × 1800 × 2000 (ouverture 1600 × 1600) | bas centre | `OD_LevelGeo` | non | portail de Speed Space |
 | 17 | `SM_Module_Gate_Slide` | 400 × 1000 × 800 (**ouverture 800 L × 150 H**) | bas centre | `OD_LevelGeo` | non | **slide obligatoire** — la seule pièce qui force le slide |
 | 18 | `SM_Module_Tunnel_1600` | 1600 × 1000 × 800 (intérieur 800 L × 500 H) | coin | `OD_LevelGeo` | X ×2/3/4 | tunnel bas — tension, transition, compression avant un Speed Space |
-| 19 | `SM_Module_Block_200` | 200 × 200 × 200 | coin | `OD_LevelGeo` | non | obstacle sautable / sur-slidable, remplissage d'arène |
+| 19 | `SM_Module_Block_200` | 200 × 200 × 200 | coin | `OD_LevelGeo` | non | obstacle **sur-slidable**, couverture d'arène. ⚠️ **PAS « sautable » depuis l'arrêt** : 200 uu > `h_saut` = **172 uu** (`§2.1`). On ne monte dessus qu'avec de l'élan ou depuis un appui. Corrigé le 2026-08-24 après mesure en niveau |
 | 20 | `SM_Module_Beam_1600` | 1600 × 200 × 200 | coin | `OD_LevelGeo` | X ×2/3 | poutre, garde-corps aérien, marquage de trajectoire |
 | 21 | `SM_Module_Edge_800` | 800 × 100 × 50 | coin | `OD_LevelGeo` | X ×2/3/4 | **bordure de bord de gouffre** — lisibilité, jamais bloquant (50 uu = `MaxStepHeight`) |
 | 22 | `SM_Module_Hazard_400` | 400 × 400 × 20 | coin | `OD_LevelGeo` | X/Y ×2/3/4 | plaque de danger — signalétique au sol, pas de logique |
@@ -674,6 +684,12 @@ jamais dans le même choix — sinon le joueur perd sur les deux tableaux et le 
 
 Légende : **N** = nouveau · **R** = renforcé · **A** = supposé acquis.
 
+> ¹ **Modifié le 2026-08-24, sur décision de Louis.** Le wall ride était prévu nouveau en **L3** et
+> la verticalité en **L4**. Les deux arrivent en **L1** : `L_W1_01_Ignition` contient deux
+> **ascensions au wall jump** (+800 et +1000 uu) qui sont la seule source de dénivelé positif du
+> niveau. Chacune a un escalier de secours, donc la mécanique n'est jamais bloquante.
+> Cf. `BLOCKOUT_W1_01.md §1.2`.
+
 | | L1 Ignition | L2 Redline | L3 Crossfire | Boss 1 | L4 Freefall | L5 Slipstream | L6 Overdrive | Boss 2 |
 |---|---|---|---|---|---|---|---|---|
 | Sprint / slide | **N** | R | A | A | A | A | A | A |
@@ -681,11 +697,11 @@ Légende : **N** = nouveau · **R** = renforcé · **A** = supposé acquis.
 | Bunny hop | — | **N** | R | A | A | R | A | A |
 | Air strafe | — | **N** | R | A | R | **R+** | A | A |
 | Dash | **N** | R | R | R | A | A | A | A |
-| Wall ride / wall jump | — | — | **N** | R | **R+** | A | A | R |
+| Wall ride / wall jump | **N**¹ | R | R | R | **R+** | A | A | R |
 | Laser / headshot | **N** | R | R | R | A | A | A | A |
 | Melee + wall slam | — | — | **N** | R | R | — | R | R |
 | Slide-gate / tunnel | — | **N** | R | — | R | A | A | — |
-| Verticalité | — | — | — | — | **N** | — | R | — |
+| Verticalité | **N**¹ | — | — | — | R | — | R | — |
 
 ### `L_W1_01_Ignition` — *Intro mouvement*
 Thème : hangar de départ, blocs simples, éclairage neutre. **Durée 90–110 s. 12 ennemis** (Grunts uniquement).

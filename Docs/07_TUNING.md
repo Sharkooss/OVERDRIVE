@@ -614,9 +614,9 @@ détente sur des murs paie en style — pas en temps d'attente. Si la jauge ne m
 |---|---|---|---|
 | `MaxHealth` | 100 | 80 | 400 |
 | Headshot = kill | **oui** | oui | non (×3 dmg) |
-| `MoveSpeed` | 550 | 350 | **150** |
-| `DetectionRange` | 3000 | 5000 | 3500 |
-| `AttackRange` | 200 (charge) | 4500 | 350 |
+| `MoveSpeed` | **700** | 350 | **150** |
+| `DetectionRange` | **6000** | 5000 | 3500 |
+| `AttackRange` | **700** (charge) | 4500 | 350 |
 | `AttackCooldown` | 1.5 s | 2.2 s | 2.5 s |
 | `Damage` | 12 | 15 | 30 |
 | Perte de vitesse infligée | −45 % | −45 % | −60 % |
@@ -624,6 +624,13 @@ détente sur des murs paie en style — pas en temps d'attente. Si la jauge ne m
 | `TimeToKill` cible | < 0.3 s | < 0.4 s | < 2 s |
 
 Toutes ces valeurs : **À CALIBRER**. Elles vivent dans `DA_Enemy_*` (cf. `Docs/08_DATA_SCHEMAS.md`).
+
+> **Colonne Grunt relue sur `DA_Enemy_Grunt` le 2026-08-24.** Trois écarts entre ce tableau et
+> l'asset, dont deux qui traînaient depuis le J13 :
+> `MoveSpeed` annonçait **550**, l'asset porte **700** · `AttackRange` annonçait **200**, l'asset
+> porte **700** · `DetectionRange` **3000 → 6000**, changée ce jour (ci-dessous).
+> Le tableau est aligné sur l'asset, qui fait foi. **Les colonnes Shooter et Tank n'ont pas été
+> relues** — à faire quand ces archétypes seront rejoués.
 
 ### Hitbox — corps et tête (`BP_EnemyBase`)
 
@@ -2013,5 +2020,7 @@ Cf. `Docs/11_ARBITRAGES.md D1` pour la règle complète de portée des données.
 | 2026-08-24 | `TargetDebug_HitSphereColor` (§16) | `(0.910, 0.200, 0.431)` | **`(0.806952, 0.033105, 0.155926)`** | **J14f** — même cause. La clé impose d'être *strictement identique* à `LaserDebug_LineColor`. Écrit sur le CDO **et sur les 7 dummies placés** (`12_PIEGES §5.127`) | [À CALIBRER] |
 | 2026-08-24 | `M_VFX_Beam` `CoreWidth` / `OutlineWidth` (§16) | — | **`0.60` / `0.25`** | **J14f** — clés neuves du master ruban. Le master penche vers le cœur parce que `BeamWidth = 4 uu` ; `MI_VFX_Trail` (ruban de 40 uu) penche vers le contour (`0.45` / `0.35`) | [À CALIBRER] |
 | 2026-08-24 | `TrailWidth` / `TrailLife` / `TrailDuration` / `TrailSpawnRate` (§16) | — | **`40` / `0.20` / `0.16` / `120`** | **J14f** — User Params de `NS_Dash_Trail`. Les trois premières viennent de `SPEC_VFX §2.4` et de `Dash_Duration` (§8) ; `TrailSpawnRate` est **décidée ici** (la spec dit « 1 ribbon » sans cadence) | [À CALIBRER] |
+| 2026-08-24 | `DetectionRange` Grunt (§13) | `3000` | **`6000`** | **J15**, demandé par Louis. `SPEC_LEVELDESIGN §5.1` dimensionne les niveaux **1 à 3 pour 3 000 uu/s**, et `§8.1` exige à cette vitesse **6 000 uu** de visibilité pour un ennemi **qui attaque** — à 3 000 le Grunt se réveillait quand le joueur était à **1.5 s** de lui, soit une embuscade. **Mesuré en PIE, sonde discriminante** : `engagedCount` = **0 à 6 500 uu**, **1 à 5 500**, **3 à 3 000** (test fait dans cet ordre, l'hystérésis de 400 uu du `BP_LevelManager` fausserait l'inverse). ⚠️ Sans effet sur la charge CPU : `EnemyMaxEngagedSimultaneous = 8` plafonne toujours le nombre d'engagés | À CALIBRER |
+| 2026-08-24 | `MoveSpeed` / `AttackRange` Grunt (§13) | `550` / `200` | **`700` / `700`** | **Correction de doc, pas de gameplay** : l'asset portait déjà ces valeurs (retunées au J13 sans mise à jour du tableau). Relevées en relisant `DA_Enemy_Grunt` pour la ligne ci-dessus | À CALIBRER |
 | 2026-08-24 | `DashTrailOffset` (§16) | — | **`(0, 0, −40)`** | **J14f** — clé neuve, **décidée faute de source** : aucune spec ne dit d'où part la traînée. À `(0,0,0)` elle naît quasiment dans le near plane de la caméra FP. Premier curseur si Louis ne la voit pas | [À CALIBRER] |
 | — | — | — | — | *(à remplir au prochain playtest)* | — |

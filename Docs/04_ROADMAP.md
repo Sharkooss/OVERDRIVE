@@ -1635,18 +1635,196 @@ Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué · `[
       → ⚠️ **rien n'est validé visuellement** : intensités d'émissif (écart A) **et** rendu du rig,
         qui n'a jamais tourné faute d'être posé dans un niveau. Deux checklists en fin de journaux.
         **Le premier `stat GPU` de référence du projet reste à prendre**
-- [ ] Blockout complet de `L_W1_01_Ignition`
-- [ ] `BP_LevelManager`, `BP_LevelEndTrigger`, `BP_Checkpoint`
+- [x] Blockout complet de `L_W1_01_Ignition` *(2026-08-24, cf. `Docs/Journal/2026-08-24_J15_Blockout_W1_01.md`)*
 
-### J16 — Espaces de vitesse
-- [ ] Sections de vitesse + corridors de wall ride
-- [ ] Une bifurcation Safe Way / Speed Way
-- [ ] **Test** : traverser le niveau sans tirer est déjà agréable
+      > ⏳ **Non joué.** 51 sondes de trace physique et un balayage de 661 points disent que la
+      > géométrie est celle du plan et qu'elle est continue. **Aucune ne dit que c'est amusant**
+      > (`R8`). Commit en attente du retour de Louis (`R10`).
 
-### J17 — Sections de combat
-- [ ] `BP_Enemy_Tank` + `DA_Enemy_Tank`
-- [ ] Placement des ennemis du niveau 01
-- [ ] **Test** : il vaut mieux tuer en mouvement qu'à l'arrêt (Test 3)
+      → **Plan de masse d'abord, sur demande de Louis** : `Docs/Specs/BLOCKOUT_W1_01.md`, trois
+        versions. v1 ligne droite de 59 400 uu → *« c'est vraiment une ligne droite, il n'y a pas
+        de virage »* → v2 repliée en Z de 129 050 uu → *« moins de slopes, plus de dénivelé positif
+        qu'on monte avec des wall jump »* → **v3 construite**.
+      → **`Content/OVERDRIVE/Levels/W1/L_W1_01_Ignition` — 441 acteurs, 25 dossiers d'outliner**,
+        17 sections + 2 pads, **132 250 uu développés**, empreinte `84 000 × 34 800`, ~98 s de run
+        propre. Généré par `Saved/j15_blockout.py`, qui fait autorité sur les cotes.
+      → **Non-linéarité** : 3 virages à **90° placés dans les arènes de combat** — `D26` fait tourner
+        le vecteur vitesse à 720 °/s **en conservant sa norme**, donc un 90° coûte 0.125 s à qui slide
+        et beaucoup plus à qui ne le fait pas. Le virage devient l'endroit où la mécanique dominante
+        du L1 paye. Plus 2 décrochages à 45°.
+      → **+1 800 uu de dénivelé positif, entièrement au wall jump** : 2 puits de murs opposés à
+        l'écartement de référence **1 000 uu** (`07_TUNING §17`), 3 sauts (+800) et 4 sauts (+1 000).
+        Chacun a un escalier de secours, donc jamais bloquant.
+      → **Pentes divisées par 4** : 2 zones de rampe (intro + final run) au lieu de 8 ; ailleurs des
+        **décrochés secs de 400 uu**, qui ne coûtent aucune vitesse **et** arment le `MOVE_Falling`
+        exigé par `§4.4` pour accrocher un mur.
+      → 7 gaps (600 → 1 200, aucun obligatoire au-dessus de 1 200) · 3 raccourcis · 16 Grunts ·
+        `BP_LightingRig` posé · `KillZ = −3 000`.
+      → **2 corrections de doc imposées par la mesure** : `h_walljump` valait **136 uu** dans
+        `SPEC_LEVELDESIGN §2.1/§2.4`, calculé sur l'ancien `WallJump_ZVelocity = 800` — la vraie
+        valeur est **306** depuis `D48` (J6). Et `Block_200` était décrit « sautable » alors que
+        200 uu > `h_saut` = 172.
+      → **3 pièges consignés** (`12_PIEGES §5.149`–`§5.151`), dont **le mien** : un paveur de sol qui
+        alignait son dernier module à droite **rebouchait le gap d'à côté** quand le tronçon faisait
+        moins de 1 600 uu. Zéro erreur, zéro warning, 2 gaps sur 7 supprimés — trouvés **uniquement**
+        par les traces.
+      → ⚠️ **Écarts assumés, validés par Louis** : wall ride et verticalité passent en **L1** (`§7`
+        les donnait en L3/L4, ligne mise à jour) · Speed Spaces sans rampe descendante (`§4.1`) ·
+        16 Grunts et 3 raccourcis au lieu de 12 et 2 (`§7`) · 2 checkpoints (`§9.2`).
+- [x] **🎮 JOUÉ par Louis le 2026-08-24 — le squelette est validé** : *« c'est vraiment cool […]
+      sinon le flow du niveau est sympa »*. **Aucun reproche sur la structure** : ni les 3 virages
+      à 90°, ni les 132 250 uu, ni le profil d'altitude. Les 4 reproches portent sur des choix de
+      conception, tous consignés avec correctifs chiffrés dans `BLOCKOUT_W1_01 §10`.
+- [x] **Chrono de debug temporaire** *(demandé par Louis)* — `Dev/BP_Debug_LevelTimer`, acteur sans
+      composant, 58 nœuds. Départ `X = 1 000`, arrivée `X > 79 000 ET Y < 11 200`, remise à zéro au
+      retour derrière le départ (indispensable : le restart `R` **ne recharge pas le niveau**, `§9.4`).
+      Affichage par `PrintString` à `Key` constant — une ligne stable en haut à gauche, **sans UMG**.
+      **Vérifié en PIE, 4 mesures discriminantes** : 0 avant la ligne · démarre et accumule ·
+      s'arrête et **reste figé** · se remet à zéro. À retirer au J18 quand `BPC_ScoreManager` arrive.
+- [-] **Les 4 correctifs du playtest — APPLIQUÉS PUIS ANNULÉS le 2026-08-24 sur demande de Louis**
+
+      > 🔴 **« T'as déconné, reviens à la version de la map juste avant tes modifs, là y'a plus rien
+      > qui va. »** Le niveau est revenu à son état d'avant l'itération : **442 acteurs, 16 Grunts,
+      > les 25 dossiers d'origine**, et les 5 meshes ont retrouvé leur slot `MI_Env_Traversable`.
+      > Vérifié : **51/51 sondes de cote**, meshes `git` propres, matériaux relus un par un.
+      >
+      > **La leçon est sur la méthode, pas sur le contenu** : j'ai enchaîné **quatre** changements
+      > structurels — dont deux qui touchent la géométrie jouable et un qui modifie des **assets
+      > partagés avec le sandbox** — **sans faire tester le premier**. `R4` et `R10` disent
+      > exactement l'inverse : *prototype → test en jeu → c'est fun ?*. Un playtest après `C1` seul
+      > aurait coûté 5 minutes et évité de tout défaire.
+      >
+      > Le contenu des 4 propositions reste valable et documenté (`BLOCKOUT_W1_01 §10` pour
+      > l'analyse, `§12` pour ce qui avait été construit). **À reprendre un par un, avec un test
+      > entre chaque**, quand Louis le décidera.
+
+      *Ce qui avait été construit (conservé pour référence) :*
+
+      1. **C1 — boucle de reprise** ✅ Les **20 marches** d'escalier des 2 puits sont supprimées.
+         À la place : une `Ramp_800x400` de retour au pied de chaque puits (remonte les 400 uu
+         jusqu'au palier d'entrée) et un **mur de fond** qui empêche de tomber dans le vide au
+         bout. **La fosse permettait déjà de retenter** — on court, on saute, `BPC_WallRide`
+         retrace dès qu'on est en `MOVE_Falling` ; il ne manquait que de quoi revenir.
+         Rater coûte désormais **une reprise, pas 15 s de marches**.
+      2. **D1 — les 2 *High Lines* dégagent** ✅ Remplacées par :
+         → **2 voies de wall ride** (S5, S7) dont **le gap existant sert de tremplin** : il arme
+           déjà `MOVE_Falling`, donc la voie est gratuite. **Le wall ride s'apprend à 28 s**,
+           bien avant la première ascension à 50 s.
+         → **2 cordes de wall cut à 45°** dans les arènes 2 et 3, lancées depuis le plateau de
+           2 marches. **L'arène 1 n'en reçoit pas** : entrée et sortie y sont sur des faces
+           adjacentes proches, la corde ne ferait gagner que **275 uu** — mesuré, pas supposé.
+      3. **A2 + A1 — le rouge ne veut plus dire qu'une chose** ✅ **Mesure avant d'écrire** : le
+         coupable n'était pas les props (ce niveau n'en utilise **aucun**) mais les **modules** —
+         `MI_Env_Traversable` était porté par **toutes** les `Platform_800` et **toutes** les
+         rampes, soit une centaine d'acteurs. Le mur de wall ride ne se distinguait que par une
+         intensité 8 contre 2, sur une bande de 40 uu.
+         → `Platform_800/400` et les rampes repassent en **blanc de structure** ;
+         → `TraversalStrip_400` passe en `MI_Env_WallRide` et devient le **marqueur** ;
+         → **56 liserés posés DEBOUT** (`pitch −90`, 1 600 uu de haut) sur les 8 surfaces de wall
+           ride. Le vertical n'est pas cosmétique : **`D47` verrouille l'altitude d'accroche**,
+           donc dans un puits on parcourt **toutes** les cotes — une bande à une hauteur ne peut
+           pas marquer un mur qu'on traverse sur 1 200 uu de haut.
+      4. **B1 + B3 — ennemis** ✅ **16 → 22**, dont **6 par arène** (plafond de `§4.2`) et
+         **2 par arène posés sur la réception d'entrée**. Aucune statistique touchée : le Grunt
+         frappe au contact à 125 uu, à 2 000 uu/s on est parti avant qu'il n'arme — le levier est
+         de lui donner **l'occasion de toucher**, pas de taper plus fort (Test 5 : c'est la perte
+         de vitesse qui fait mal, pas les PV).
+      → **1 défaut trouvé par la mesure** : un `Pillar_400` de couverture **traversait le nouveau
+        tremplin** de l'arène 2. Déplacé. Plus un garde-corps manquant au bout de la voie S5.
+- [ ] **⏳ Arbitrage en attente — `B2`** : 2–3 `BP_Enemy_Shooter` latéraux et surélevés dans les
+      Speed Spaces. C'est **le seul archétype qui menace un joueur rapide** (il vise là où on va,
+      `§8.3`) et c'est lui qui a fait passer le Test 3 au J13. Écart à `§7`, qui donne L1 = Grunts
+      uniquement — même nature que l'écart wall ride déjà accepté.
+- [x] **`BP_LevelManager` posé** *(2026-08-24)* — **c'était la cause des ennemis inertes.**
+
+      > 🔴 *« Les monstres ne se déplacent plus, les Grunts ne cherchent pas à nous tuer. »*
+      > **Ils n'ont JAMAIS bougé.** `BP_LevelManager` est le seul à appeler
+      > `BP_EnemyBase.SetEngaged(true)` : sans lui les 16 Grunts restaient `Dormant`. Il avait été
+      > posé **à la main dans le sandbox** au J12 et je l'avais reporté « après le premier run » —
+      > ce report est ce qui a cassé le combat.
+      >
+      > **Diagnostic mené par mesure, avec une hypothèse fausse écartée en route** : j'ai d'abord
+      > soupçonné le NavMesh (le sandbox a 3 `NavMeshBoundsVolume`, ce niveau zéro). **Faux** —
+      > `D71` fait chasser le Grunt en **ligne droite** par `AddMovementInput`, le NavMesh n'est
+      > utilisé par personne. Un `grep -c BP_LevelManager` sur les deux `.umap` a tranché : 3 dans
+      > le sandbox, **0 ici**.
+      >
+      > **Prouvé en PIE** : `engagedCount = 1`, `currentState = Attack`, **625,6 uu parcourus en
+      > 2 s** vers le joueur.
+      >
+      > ⚠️ **Conséquence sur mon analyse du playtest** : le *« il va falloir buff les ennemis »* de
+      > Louis n'était **pas** un problème d'équilibrage. Toute l'analyse `B1/B3/B4` de
+      > `BLOCKOUT_W1_01 §10.2` traitait un **bug** comme un défaut de game design. À rejuger
+      > maintenant que les Grunts fonctionnent.
+      >
+      > 📌 **`DetectionRange` du Grunt = 3 000 uu** (`07_TUNING §13`). À l'échelle de ce niveau et
+      > à 2 000 uu/s, il se réveille quand le joueur est à **1,5 s** de lui, alors que `§8.1` exige
+      > 6 000 uu de visibilité pour un ennemi qui attaque. **Premier curseur à rejuger.**
+- [x] **`BP_LevelEndTrigger` + `BP_Checkpoint`** *(2026-08-24)* — `Systems/Level/`, 36 et 38 nœuds.
+      Même patron que `BP_Debug_LevelTimer` : **aucun composant**, test de boîte à l'arithmétique
+      dans le Tick — le patron déjà prouvé en PIE. Demi-taille `Instance Editable`, donc les cotes
+      de `§9.2`/`§9.3` sont des **données**, pas du code (R3) :
+      `LevelEndTrigger 3200 × 1600 × 1200` · `Checkpoint 2400 × 3200 × 800`.
+      → **Posés** : fin à `(81 600, 10 400)`, CP1 à `(30 000, 4 800)` (entrée S5, avant le 1ᵉʳ
+        cluster de gaps), CP2 à `(49 200, 33 200)` (entrée S12). Les `Arch_1600` repères leur
+        servent de portail visuel.
+      → **Vérifié en PIE** : les 3 passent `triggered` à `true` au franchissement, une seule fois,
+        et le checkpoint mémorise `respawnLocation` (`30 000, 4 800, −300` puis `49 200, 33 200, −300`).
+      → ⚠️ **Ce qui n'est PAS branché, et pourquoi.** `05_ARCHITECTURE §4` fait du LevelEndTrigger
+        le déclencheur de `ComputeScore → WBP_Results → WBP_LootChest` : **aucun des trois n'existe**
+        (J18/J19/J20). Et un checkpoint sert à respawn : **il n'y a aucune chaîne de respawn**.
+        Construire la chaîne complète aujourd'hui produirait exactement le piège `§6.24` — du code
+        que personne n'appelle. Les deux livrent donc **leur part observable** (le franchissement est
+        vu et entendu, `§9.2` l'exige) **+ un dispatcher** prêt à être consommé au J18/J19.
+
+> **🚦 J15 TERMINÉ.** `L_W1_01_Ignition` : **446 acteurs** — 417 modules · 16 Grunts ·
+> `BP_LightingRig` · `BP_LevelManager` · 2 `BP_Checkpoint` · `BP_LevelEndTrigger` ·
+> `BP_Debug_LevelTimer` · 7 acteurs moteur. Audit de transforms **417/417**, sondes de cote **51/51**.
+> **Non joué depuis les correctifs** — commit en attente du retour de Louis (`R10`).
+
+### J16 — Espaces de vitesse  ✅ **livré par le blockout du J15**
+- [x] Sections de vitesse + corridors de wall ride
+      → **5 Speed Spaces** : S4 (9 600) · S8 (7 200) · S11 (11 200) · S14 (12 400) · S16 (9 600),
+        tous en 3 200 de large (cible `§4.1` : 2 400–4 000), sol continu, 3 `Pillar_200` chacun.
+      → **2 corridors de wall ride** : les puits d'ascension S9 (6 400) et S13 (9 600), écartement
+        **1 000 uu** *mesuré* (`07_TUNING §17`, valeur de référence), murs de 1 600 de haut,
+        précédés d'un **décroché de 400** — le « déclencheur d'envol » qu'exige `§4.4`.
+- [x] Une bifurcation Safe Way / Speed Way
+      → **3** : raccourci A (S5), B (S7), C (S14, gap de 1 600 au dash). `§7` en demandait 2.
+- [ ] **Test** : traverser le niveau sans tirer est déjà agréable — **pour Louis** (`R8`)
+
+> **Le J16 n'avait plus de contenu à construire** : ses deux livrables étaient déjà dans le blockout
+> du J15, et **mesurés**. Seul le playtest reste, et il n'appartient qu'à Louis.
+
+### J17 — Sections de combat  ⚠️ **PAS déjà fait, contrairement au J16**
+
+> **Vérifié le 2026-08-24, à la demande de Louis** (*« j'ai l'impression que c'est pareil »*).
+> Le J16 l'était ; **le J17 ne l'est pas**, et un des trois points ne concerne même pas ce niveau.
+
+- [ ] `BP_Enemy_Tank` + `DA_Enemy_Tank` — **rien n'existe côté Blueprint.** Recensé dans le projet :
+      `SK_Enemy_Tank`, `PHYS_Enemy_Tank`, 5 animations (`A_Tank_Idle/Walk/Slam/SlamWindup/Stagger`)
+      et 4 sons de pas. **Ni `BP_Enemy_Tank`, ni `DA_Enemy_Tank`.** C'est un **archétype d'ennemi
+      complet** à construire, pas un réglage.
+      → 📌 **Et il n'a rien à faire dans `L_W1_01`** : `SPEC_LEVELDESIGN §7` donne **L1 = Grunts
+        uniquement**, le Tank apparaît en **L3** (`L_W1_03_Crossfire`, « + 2 Tanks »). Ce point du
+        J17 est donc du travail **pour un autre niveau**.
+- [~] Placement des ennemis du niveau 01 — **16 Grunts posés**, mais **jamais calibrés**.
+      → ⚠️ Le retour de Louis *« il va falloir buff les ennemis »* portait sur des ennemis
+        **inertes** (`BP_LevelManager` manquant, corrigé le 2026-08-24). **Toute la calibration est
+        à refaire depuis zéro**, maintenant qu'ils bougent.
+      → ✅ **`DetectionRange` Grunt `3 000 → 6 000`** *(2026-08-24, demandé par Louis)*.
+        `§5.1` dimensionne les niveaux 1–3 pour **3 000 uu/s** et `§8.1` exige à cette vitesse
+        **6 000 uu** pour un ennemi **qui attaque** ; à 3 000 le Grunt se réveillait quand le joueur
+        était à **1,5 s** de lui — une embuscade, pas un combat.
+        **Mesuré en PIE** : `engagedCount` = **0 à 6 500 uu · 1 à 5 500 · 3 à 3 000** (borne
+        extérieure testée en premier, l'hystérésis de 400 uu du manager fausserait l'ordre inverse).
+        Aucun coût CPU : `EnemyMaxEngagedSimultaneous = 8` plafonne toujours.
+      → 📌 Deux **corrections de doc** relevées au passage : `MoveSpeed` `550 → 700` et
+        `AttackRange` `200 → 700`. L'asset portait déjà ces valeurs depuis le J13, `07_TUNING §13`
+        ne les avait jamais suivies.
+      → **Reste à calibrer manette en main** : le nombre par arène, leur placement, et le reste des
+        statistiques. Rien de tout ça n'a de sens avant un playtest.
+- [ ] **Test** : il vaut mieux tuer en mouvement qu'à l'arrêt (Test 3) — **pour Louis** (`R8`)
 
 ### J18 — Scoring
 - [ ] `BPC_ScoreManager` : temps, kills, vitesse, `S_LevelScore`
