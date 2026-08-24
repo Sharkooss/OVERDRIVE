@@ -1876,9 +1876,18 @@ Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué · `[
         de Louis, comme les enums. Le socket `back` existe sur `SK_Enemy_Tank` mais **n'a jamais été
         vérifié à l'œil** (`07_TUNING §13`). **Sans ce point faible, le Tank perd ce qui le rend
         intéressant** : le contourner pour le tuer (`SPEC_ENEMIES §6`).
-      → **Les animations.** `ABP_Enemy` est partagé et ne connaît pas les 5 clips `A_Tank_*` :
-        le Tank marche avec les clips génériques. Cf. l'avertissement de `§13` sur le patinage —
-        sa marche vaut **136 uu/s** au sol contre `MoveSpeed 150`.
+      → ✅ **Les animations d'attaque sont branchées** *(2026-08-24)*. J'avais annoncé l'AnimGraph
+        non éditable par outil, **sur la seule base que `read_graph_dsl` le rend vide — c'était faux** :
+        `find_nodes`, `get_node_infos`, `create_node` et `connect_pins` y fonctionnent tous.
+        L'AnimGraph n'est pas une state machine mais une **cascade de `Blend Poses by bool`**
+        (`BlendPose_0` = clip, `BlendPose_1` = suite de chaîne). 3 étages insérés entre le dernier
+        maillon et `Output Pose` : `A_Tank_SlamWindup` (==7) · `A_Tank_Slam` (==8) ·
+        `A_Tank_Stagger` (==9), blend 0.1. Script `Saved/j17_abp_tank.py`.
+        **Vérifié** : 3/3 clips en dépendance de `ABP_Enemy`, chaîne relue de bout en bout, zéro
+        orphelin, Grunt et Shooter intacts. **Cycle observé en PIE** :
+        `Engaged → Windup → Attack → Recover → Engaged → Windup → Attack`.
+      → ⚠️ **Reste la marche** : `A_Tank_Walk` n'est pas branché (le fond de cascade est le blend
+        `Idle/Run` partagé). Cf. `§13` — sa marche vaut **136 uu/s** contre `MoveSpeed 150`.
       → **`AttackRange` 350 contre une AoE de 150.** Il arme son slam à 350 uu et ne touche qu'à
         150 : il frappera souvent dans le vide. C'est peut-être voulu (on esquive en reculant),
         mais **ça se tranche manette en main**, pas sur le papier.
