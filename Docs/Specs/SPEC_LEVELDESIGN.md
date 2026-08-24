@@ -315,11 +315,42 @@ une fois colore les 40 props d'un coup, et un prop se recolore sans réexport.
 
 | # | Écart | Conséquence |
 |---|---|---|
-| A | **Intensité émissive du rouge, pas son emplacement.** 26 props sur 40 portent un slot `M_OD_Red_Traversal`. À `EmissiveIntensity = 8.0` (valeur « surface de traversée », `PALETTE §8`) sur chaque caisse et chaque clim, le plafond *« max 3 couleurs saturées visibles simultanément »* (§10.1 règle 5) saute dans une scène dense | **Déjà identifié par le journal du kit §6, non tranché.** Se règle par `MI_`, pas au modèle : prévoir sans doute deux instances — `MI_Red_Traversal_Wall` à 8.0 pour les vraies surfaces de wall ride, `MI_Red_Traversal_Edge` plus bas pour les arêtes de props. **À tester en jeu** |
+| A | **Intensité émissive du rouge, pas son emplacement.** 26 props sur 40 portent un slot `M_OD_Red_Traversal`. À `EmissiveIntensity = 8.0` (valeur « surface de traversée », `PALETTE §8`) sur chaque caisse et chaque clim, le plafond *« max 3 couleurs saturées visibles simultanément »* (§10.1 règle 5) saute dans une scène dense | **2026-08-24 — les deux instances existent** : `MI_Env_WallRide` à **8.0** sur les seules surfaces `OD_WallRideSurface`, `MI_Env_Traversable` à **2.0** partout ailleurs. **Reste à valider en jeu** : c'est la seule chose qu'aucun outil ne peut trancher |
 | B | **La doc et le moteur se contredisent sur l'orientation.** Le journal du kit §3 affirme *« longueur sur +X UE »*. **Mesuré à l'import : X et Y sont échangés** sur tout le kit — `SM_Billboard_Large` est annoncé `100 × 2400 × 800` et arrive `2400 × 100 × 800` ; `SM_Roof_Edge` annoncé `800 × 100 × 200` arrive `100 × 800 × 200` ; idem pour les 40. Le canon du pistolet pointe `+Y` (bornes Y = −8 → +22) | **Le moteur a raison, la doc a tort** — c'est une mesure, pas une lecture. Soit on réexporte avec le bon mapping d'axes, soit on acte ici que le kit est orienté `+Y` et on aligne les futurs `SM_Module_*` dessus. **Ne pas mélanger les deux conventions** : c'est une source garantie de rotations fausses au blockout |
 | C | `SM_Roof_Edge` et `SM_Safety_Rail` font **200 uu de haut** | `SM_Module_Edge_800` est plafonné à **50 uu = `MaxStepHeight`** précisément pour ne jamais bloquer. À 200 uu ces deux props **arrêtent le joueur** — parfait comme parapet infranchissable, inutilisable comme bordure de lisibilité. Le module `Edge_800` reste donc à produire |
 | D | `lightMapCoordinateIndex = 1` sur les 41 | Le journal du kit §5 demandait `Generate Lightmap UVs ✘`, mais `StaticMeshTools.import_file` **n'expose pas** cette option (`12_PIEGES §5.11`) : un canal UV de lightmap a été généré alors que le Static Lighting est désactivé. Mémoire gaspillée, aucun effet visuel. Cosmétique |
-| E | **Destination des 8 bâtiments et toits.** Le journal du kit §5 les envoie dans `Modules/` ; ils sont dans `Props/` | Choix de l'agent, motivé par le verrouillage de `Modules/` aux 23 `SM_Module_*`. **À trancher par Louis** — un `AssetTools.move` suffit dans les deux sens |
+| E | ~~**Destination des 8 bâtiments et toits.**~~ **TRANCHÉ le 2026-08-24 : ils restent dans `Props/`, les 40 props ne sont pas séparés.** | Voir l'encadré ci-dessous. |
+
+#### Écart E — l'arbitrage, et l'argument qui l'emporte
+
+**Décision : les 40 props restent ensemble dans `Props/`. Aucun `move`.** L'instruction du journal du
+kit (`2026-08-18_EnvKit_RooftopCity §5`, « les bâtiments vont dans `Modules/` ») est **caduque**.
+
+L'argument *pour* déplacer était réel, et il a été mesuré avant de trancher — ces huit-là ne sont pas
+de la décoration, ce sont des volumes que le joueur parcourt :
+
+| Prop | Gabarit mesuré |
+|---|---|
+| `SM_Rooftop_Large` | **3200 × 3200 × 100** — une dalle, plus grande que `Floor_1600` |
+| `SM_Building_Tall` | 400 × 400 × **3200** |
+| `SM_Building_Stepped` | 1200 × 1600 × 1800 |
+| `SM_Rooftop_Slope_Large` | 2400 × 3200 × 700 |
+| `SM_Building_Low` / `Medium` | 1200×1600×600 · 800×800×1600 |
+| `SM_Rooftop_Slope` | 1600 × 1600 × 500 |
+| `SM_Rooftop_Tech_Structure` | 400 × 600 × 400 |
+
+**Ce qui l'emporte : il n'existe aucune ligne de coupe défendable.** Si le critère est la taille, où
+s'arrête-t-elle ? `SM_Rooftop_Slope` (1600) partirait mais `SM_Water_Tank` (800) resterait, et il
+faudrait ré-arbitrer à chaque prop. Si le critère est « collisionnable », **les 41 le sont** — la
+clause de §3 (*« hors props de décor non collisionnables »*) ne départage donc rien non plus.
+
+Les 40 props forment **un kit unique**, sorti d'un seul `.blend`, aux mêmes conventions de pivot, de
+slot et de collision. Les séparer coûterait l'invariant qui a une vraie valeur :
+**`Modules/` contient exactement les 23 `SM_Module_*` verrouillés, et rien d'autre** — une règle
+qu'un script peut vérifier, là où « `Modules/` contient le kit plus huit bâtiments » ne se vérifie pas.
+
+Un mesh fonctionne depuis n'importe quel dossier : le déplacement n'aurait rien apporté au gameplay
+et aurait fait perdre la seule garantie automatiquement contrôlable des deux dossiers.
 
 ---
 

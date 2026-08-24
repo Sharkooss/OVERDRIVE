@@ -1626,8 +1626,15 @@ Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué · `[
       → **bonus, avancé du J22** : `M_Env_Base`, `M_Env_Emissive` et 13 `MI_Env_*` créés et
         assignés aux 63 meshes d'environnement — **la dette « aucun `MI_` n'existe » du lot 1 est
         soldée**. Restent au J22 : `PP_ToonPost`, `M_Sign`, `M_Hologram`, `M_Player`.
-      → ⚠️ **l'aspect n'est pas validé** : intensités d'émissif à trancher en jeu (écart A de
-        `SPEC_LEVELDESIGN §3.1`), checklist en fin de journal
+      → **bonus, dette de semaine 1 soldée** : `BP_LightingRig` créé (`Art/Lighting/`, 4 composants,
+        29 nœuds), avec `PDA_WorldData` et ses **4 `DA_World_*`**. `MPC_Global` a enfin ses écrivains
+        pour `SunColor` / `SunDirection` / `AmbientColor` / `FogColor` / `WorldTint`.
+        Journal : `2026-08-24_J15_LightingRig.md`
+      → **écart E tranché** : les 40 props restent dans `Props/`, aucun `move`. Raison dans
+        `SPEC_LEVELDESIGN §3.1`
+      → ⚠️ **rien n'est validé visuellement** : intensités d'émissif (écart A) **et** rendu du rig,
+        qui n'a jamais tourné faute d'être posé dans un niveau. Deux checklists en fin de journaux.
+        **Le premier `stat GPU` de référence du projet reste à prendre**
 - [ ] Blockout complet de `L_W1_01_Ignition`
 - [ ] `BP_LevelManager`, `BP_LevelEndTrigger`, `BP_Checkpoint`
 

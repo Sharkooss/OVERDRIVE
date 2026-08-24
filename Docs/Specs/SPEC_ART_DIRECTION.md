@@ -269,6 +269,35 @@ Sauvegardé en preset, **identique dans les 8 niveaux**. Seul le `PDA_WorldData`
 
 ### 5.4 `BP_LightingRig` — un actor, un DataAsset
 
+> **✅ Créé le 2026-08-24** — `Content/OVERDRIVE/Art/Lighting/BP_LightingRig`, avec `PDA_WorldData`
+> et **ses 4 instances** (`DA_World_W1_Ascension`, `DA_World_W2_Redline`, `DA_World_Boss01`,
+> `DA_World_Boss02`). Journal : `Docs/Journal/2026-08-24_J15_LightingRig.md`.
+>
+> **Composants** : `Sun` (DirectionalLight) · `Sky` (SkyLight) · `Atmosphere` (SkyAtmosphere) ·
+> `HeightFog`. Les réglages **invariants** du tableau §5.1 sont posés **sur les composants**
+> (Movable, `castShadows`, `lightSourceAngle 1.5`, `dynamicShadowDistanceMovableLight 20000`,
+> `bCastVolumetricShadow ✘`, `SLS_CapturedScene` + `bRealTimeCapture`, `multiScatteringFactor 0.75`,
+> `fogHeightFalloff 0.15`, `startDistance 2000`, `directionalInscatteringExponent 4.0`,
+> `bEnableVolumetricFog ✘`). Ce qui **change d'un monde à l'autre** vient du DataAsset au `BeginPlay`
+> — et de nulle part ailleurs. Graphe : **29 nœuds**, compile en `warnings_as_errors`.
+>
+> ⚠️ **L'étape 2 ci-dessous — `SkyAtmosphere ← SkyZenithColor, SkyHorizonColor` — n'est PAS
+> implémentable en Blueprint.** `USkyAtmosphereComponent` n'expose **aucun** setter de couleur
+> (le seul nœud disponible est `GetSkyAtmosphereComponent`) : son ciel est physique, dérivé du
+> Rayleigh scattering et de la couleur du soleil. La teinte du ciel par monde passe donc
+> effectivement par `SunColor` + `FogColor` + `FogDensity`. Les deux champs restent dans
+> `PDA_WorldData` comme intention chiffrée. **Ce n'est pas un oubli, c'est une limite du moteur.**
+>
+> ✅ **`SunDirection` poussé dans `MPC_Global` est dérivé** du `GetForwardVector` du composant `Sun`
+> **après** `SetWorldRotation` — donc de la vraie orientation de la lumière. Le champ
+> `PDA_WorldData.SunDirection` est **supprimé** (`08_DATA_SCHEMAS §3`) : deux sources pour la même
+> information auraient fini par diverger sans que rien ne le signale.
+>
+> ❌ **Non vérifié : le rendu.** Aucun `BP_LightingRig` n'est posé dans un niveau, donc le
+> `BeginPlay` n'a jamais tourné. Ce qui **est** vérifié : les 4 composants et leurs réglages relus
+> un par un, le graphe recompté à 29 nœuds, la compilation propre `warnings_as_errors`, et les
+> 4 DataAssets relus champ par champ.
+
 `BP_LightingRig` possède les 4 composants d'éclairage et une variable `WorldData : PDA_WorldData`
 (Instance Editable). Au `BeginPlay` :
 
