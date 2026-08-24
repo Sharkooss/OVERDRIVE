@@ -1619,10 +1619,15 @@ Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué · `[
 > **Objectif** : 1 niveau complet + boss + scoring + loot, jouable du début à la fin.
 
 ### J15 — Blockout Level 01
-- [ ] Kit modulaire minimal (`SM_Module_*`, `Docs/Specs/SPEC_LEVELDESIGN.md §3`)
-      → **sources faites le 2026-08-24** : 23/23 modules modélisés, 16 FBX prêts dans
-        `Art_Source/EnvKit_Modules/`. **Reste l'import UE** (16 assets + presets de collision
-        + Nanite off) avant de cocher. Cf. `Docs/Journal/2026-08-24_Modules_Structure.md`
+- [x] Kit modulaire minimal (`SM_Module_*`, `Docs/Specs/SPEC_LEVELDESIGN.md §3`)
+      → **2026-08-24 : 23/23 dans le moteur.** Dimensions, pivots, tris, `UCX`, Nanite off et
+        preset `OD_LevelGeo` relus asset par asset. Journaux :
+        `2026-08-24_Modules_Structure.md` (modélisation) + `2026-08-24_J15_Import_Et_Materiaux.md`
+      → **bonus, avancé du J22** : `M_Env_Base`, `M_Env_Emissive` et 13 `MI_Env_*` créés et
+        assignés aux 63 meshes d'environnement — **la dette « aucun `MI_` n'existe » du lot 1 est
+        soldée**. Restent au J22 : `PP_ToonPost`, `M_Sign`, `M_Hologram`, `M_Player`.
+      → ⚠️ **l'aspect n'est pas validé** : intensités d'émissif à trancher en jeu (écart A de
+        `SPEC_LEVELDESIGN §3.1`), checklist en fin de journal
 - [ ] Blockout complet de `L_W1_01_Ignition`
 - [ ] `BP_LevelManager`, `BP_LevelEndTrigger`, `BP_Checkpoint`
 

@@ -208,11 +208,17 @@ Exception : `Pillar`, `Arch`, `Gate` → pivot **bas / centre** (symétriques, t
 > Rappel §3.1 : `Ramp_1600x400`, `Block_200` et `Beam_1600` ont déjà un équivalent au uu près dans le
 > kit de props (`Rooftop_Slope`, `AC_Unit_Small`, `Air_Duct` / `Water_Pipe`).
 
-> **Lot 2 au 2026-08-24 — les 16 restants sont produits en source, pas encore dans UE.**
+> **Lot 2 au 2026-08-24 — ✅ LE KIT EST COMPLET : 23 modules sur 23 dans le moteur.**
 > Source : `Art_Source/OD_Modules_Structure.blend` (fichier neuf, le `.blend` du lot 1 n'est pas touché),
-> exports dans `Art_Source/EnvKit_Modules/`. Journal : `Docs/Journal/2026-08-24_Modules_Structure.md`.
-> **⚠️ `Content/OVERDRIVE/Art/Meshes/Modules/` contient toujours les 7 du lot 1 uniquement** —
-> l'import UE est la première tâche du J15.
+> exports dans `Art_Source/EnvKit_Modules/`, assets dans `Content/OVERDRIVE/Art/Meshes/Modules/`.
+> Journaux : `Docs/Journal/2026-08-24_Modules_Structure.md` (modélisation) et
+> `Docs/Journal/2026-08-24_J15_Import_Et_Materiaux.md` (import + matériaux).
+>
+> **Relu dans le moteur, module par module** : les 16 dimensions au uu près · les 16 pivots
+> (`min = (0,0,0)` sur les 12 à pivot coin — **le Y a bien basculé à l'export**, `12_PIEGES §5.13`)
+> · tris identiques au compte Blender · `bCustomizedCollision = true` sur les 16 · Nanite **off** ·
+> **preset `OD_LevelGeo` posé sur les 16**, relu par comparaison de la structure `DefaultInstance`
+> **entière** au témoin `SM_Module_Platform_800` : identique, aucune clé perdue.
 >
 > | Produit | Dim. vérifiée dans Blender | Tris | UCX | Slots au-delà de `White_Structure` |
 > |---|---|---|---|---|
@@ -483,8 +489,34 @@ Trois conséquences directes pour le level designer :
 
 #### 5.2.1 Code couleur / matériau (rôles sémantiques)
 
-À décliner en `MI_` sur `M_Toon_Base` (`06_CONVENTIONS §2`). Palette exacte : `Docs/ArtDirection/PALETTE.md`
+À décliner en `MI_` sur **`M_Env_Base`** (Default Lit) ou **`M_Env_Emissive`** (Unlit), tous deux dans
+`Art/Materials/Master/`. Palette exacte : `Docs/ArtDirection/PALETTE.md`
 — **ici on fixe les rôles, la palette fixe les teintes**. Un rôle = un `MI_` = une signification.
+
+> **Correction du 2026-08-24 — ce paragraphe disait `M_Toon_Base`. Ce master n'existe pas et n'a
+> jamais été prévu** : `SPEC_ART_DIRECTION §6`, `04_ROADMAP` J22 et le journal des matériaux d'arme
+> nomment tous le master d'environnement `M_Env_Base`. `M_Toon_Base` ne figurait que comme *exemple
+> de nommage* dans `06_CONVENTIONS §2`.
+
+> **✅ Livré le 2026-08-24 — 13 `MI_Env_*` existent et sont assignés aux 63 meshes** (23 modules +
+> 40 props). Détail et arbitrages : `Docs/Journal/2026-08-24_J15_Import_Et_Materiaux.md`.
+> Trois écarts au tableau ci-dessous, tous motivés :
+>
+> 1. **Les instances sont nommées par token, pas par rôle** (`MI_Env_White_Structure` et non
+>    `MI_Env_Floor` + `MI_Env_Wall`). Raison : les slots des 63 meshes sont **déjà nommés par token**,
+>    donc un `MI_` par token donne une correspondance 1:1 sans ambiguïté. Les rôles `Floor` et `Wall`
+>    partageant le même token, les distinguer rouvrait la question « quel `MI_` sur le slot blanc
+>    d'une rampe ? » à chaque mesh. Les noms de rôle **survivent là où ils portent une différence
+>    réelle** : `MI_Env_WallRide`, `MI_Env_Traversable`, `MI_Env_SpeedWay`.
+> 2. **L'écart A de §3.1 est tranché en faveur des deux instances** qu'il proposait :
+>    `MI_Env_WallRide` à **8.0** sur les seules surfaces `OD_WallRideSurface`, `MI_Env_Traversable`
+>    à **2.0** sur toutes les arêtes de props et de modules. **À valider en jeu** — c'est la
+>    seule chose que la doc demandait de tester et qu'aucun outil ne peut trancher.
+> 3. **`MI_Env_Hazard` est LIT, pas émissif** — il s'appelle `MI_Env_Red_Danger`. C'est
+>    l'application littérale de la règle 2 juste au-dessus : *un signal se lit par saturation, pas
+>    par luminosité*. Seules la traversée et la signalétique sont sur `M_Env_Emissive`.
+>
+> `MI_Env_Goal` n'existe pas encore : `BP_LevelEndTrigger` reste à créer (J15).
 
 | Rôle | `MI_` | Token | Signal visuel | Où |
 |---|---|---|---|---|
