@@ -201,10 +201,53 @@ Exception : `Pillar`, `Arch`, `Gate` → pivot **bas / centre** (symétriques, t
 > - **Zéro chanfrein**, par cohérence avec les 40 props existants — à rouvrir globalement quand
 >   `PP_ToonPost` existera, son Sobel sur `WorldNormal` étant censé rattraper les plis internes.
 >
-> **Restent 16 modules** : `Floor_400/800/1600`, `Wall_800/1600`, `Ramp_800x400`, `Ramp_800x800`,
-> `Pillar_200/400`, `Arch_800/1600`, `Tunnel_1600`, `Block_200`, `Beam_1600`, `Hazard_400`.
+> **Restent 16 modules** : `Floor_400/800/1600`, `Wall_800/1600`, **`Ramp_1600x400`**, `Ramp_800x400`,
+> `Ramp_800x800`, `Pillar_200/400`, `Arch_800/1600`, `Tunnel_1600`, `Block_200`, `Beam_1600`, `Hazard_400`.
+> *(Correction du 2026-08-24 : cette liste n'en énumérait que 15 alors que le texte en annonçait 16 —
+> `Ramp_1600x400` y manquait, alors que §6.2 « The High Line » s'appuie dessus nommément.)*
 > Rappel §3.1 : `Ramp_1600x400`, `Block_200` et `Beam_1600` ont déjà un équivalent au uu près dans le
 > kit de props (`Rooftop_Slope`, `AC_Unit_Small`, `Air_Duct` / `Water_Pipe`).
+
+> **Lot 2 au 2026-08-24 — les 16 restants sont produits en source, pas encore dans UE.**
+> Source : `Art_Source/OD_Modules_Structure.blend` (fichier neuf, le `.blend` du lot 1 n'est pas touché),
+> exports dans `Art_Source/EnvKit_Modules/`. Journal : `Docs/Journal/2026-08-24_Modules_Structure.md`.
+> **⚠️ `Content/OVERDRIVE/Art/Meshes/Modules/` contient toujours les 7 du lot 1 uniquement** —
+> l'import UE est la première tâche du J15.
+>
+> | Produit | Dim. vérifiée dans Blender | Tris | UCX | Slots au-delà de `White_Structure` |
+> |---|---|---|---|---|
+> | `SM_Module_Floor_400 / 800 / 1600` | 400² · 800² · 1600² × 100 | 12 ×3 | 1 | — |
+> | `SM_Module_Wall_800 / 1600` | 800×100×800 · 1600×100×1600 | 12 ×2 | 1 | — |
+> | `SM_Module_Ramp_1600x400` | 1600 × 800 × 400 → **14.04°** | 12 | 1 | `Red_Traversal` (crête, 200 uu) |
+> | `SM_Module_Ramp_800x400` | 800 × 800 × 400 → **26.57°** | 12 | 1 | `Red_Traversal` (crête, 100 uu) |
+> | `SM_Module_Ramp_800x800` | 800 × 800 × 800 → **45°** | 8 | 1 | — |
+> | `SM_Module_Pillar_200 / 400` | 200×200×800 · 400×400×1600 | 12 ×2 | 1 | — |
+> | `SM_Module_Arch_800` | 400×1000×1200, **ouverture 800 × 800 relue sur les sommets** | 48 | 3 | `Purple_Primary` (tranche 100 uu sous linteau) |
+> | `SM_Module_Arch_1600` | 400×1800×2000, **ouverture 1600 × 1600 relue** | 48 | 3 | `Purple_Primary` (idem) |
+> | `SM_Module_Tunnel_1600` | 1600×1000×800, **intérieur 800 × 500 relu** | 36 | 3 | — |
+> | `SM_Module_Block_200` | 200 × 200 × 200 | 36 | 1 | `Red_Traversal` (flancs, Z 160→180) |
+> | `SM_Module_Beam_1600` | 1600 × 200 × 200 | 36 | 1 | `Red_Traversal` (flancs, Z 160→180) |
+> | `SM_Module_Hazard_400` | 400 × 400 × 20 | 44 | 1 | `Red_Danger` (base) + `Navy_Ink` (hachures) |
+>
+> **364 tris pour les 16.** Pivots bâtis en Y négatif (`12_PIEGES §5.13`), volumes signés positifs,
+> UV0 sur tous, transforms identité. FBX contrôlés par lecture brute (`Tools/fbx_probe.py`) :
+> `UnitScaleFactor = 1.0`, facteur m→cm porté par le `Lcl Scaling` du nœud — **structure identique
+> au témoin `SM_Module_Platform_800.fbx` du lot 1**, qui s'était importé correctement.
+>
+> Partis pris de ce lot, en plus de ceux du lot 1 :
+> - **`Block_200` et `Beam_1600` portent le liseré rouge**, malgré le tableau d'aspect ci-dessous
+>   qui les range en « blanc, aucune couleur ». §5.2.1 les nomme explicitement sous
+>   *« Franchissable / sautable → `OD_Red_Traversal` »*, et `SM_AC_Unit_Small` (200³, kit de props)
+>   fait déjà exactement ça. **La mention de `Block_*` et `Beam_*` dans la 1ʳᵉ ligne du tableau
+>   d'aspect est donc caduque** : c'est §5.2.1 qui fait foi pour ces deux modules. Le dessus reste
+>   blanc, comme sur `Platform_400/800`.
+> - **Seules les rampes *de lancement* sont marquées.** `Ramp_800x800` (45°) reste blanc : son rôle
+>   §3 est « franchissable mais coûteux », pas « lancement ».
+> - **Le pas des hachures de `Hazard_400` est de 113 uu perpendiculaires**, pas 100 : un pas de
+>   100 uu mesuré *le long de la diagonale* n'aurait donné que 71 uu de large et violé §5.3
+>   (« jamais de rayures < 100 uu »).
+> - **Deux `.blend` pour un kit.** Le lot 1 est validé et importé ; le rouvrir pour y ajouter
+>   16 objets, c'était exposer 7 assets qui marchent à un mauvais script pour zéro bénéfice.
 
 **23 meshes.** Le kit était verrouillé à 22 ; le n° 23 est ajouté pour concorder avec `SPEC_ART_DIRECTION §8.1`,
 qui en fait un élément **obligatoire** de lisibilité de la vitesse — ce n'est pas un mesh de décor optionnel.

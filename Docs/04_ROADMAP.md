@@ -1620,6 +1620,9 @@ Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué · `[
 
 ### J15 — Blockout Level 01
 - [ ] Kit modulaire minimal (`SM_Module_*`, `Docs/Specs/SPEC_LEVELDESIGN.md §3`)
+      → **sources faites le 2026-08-24** : 23/23 modules modélisés, 16 FBX prêts dans
+        `Art_Source/EnvKit_Modules/`. **Reste l'import UE** (16 assets + presets de collision
+        + Nanite off) avant de cocher. Cf. `Docs/Journal/2026-08-24_Modules_Structure.md`
 - [ ] Blockout complet de `L_W1_01_Ignition`
 - [ ] `BP_LevelManager`, `BP_LevelEndTrigger`, `BP_Checkpoint`
 
