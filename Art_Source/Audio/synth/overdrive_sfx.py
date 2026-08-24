@@ -140,16 +140,32 @@ P = {
     # ======================================================================
 
     # "souffle court, attaque douce, corps bruite filtre, queue nulle"
+    #
+    # RESYNTHESE J14e — retour de Louis manche en main (SPEC_AUDIO §2.1,
+    # encadre "Retours de playtest") : "un peu trop trop fort / sec et aigu",
+    # alors que la fiche du son dit "attaque douce" et -8 dB. Trois causes
+    # mesurees sur l'ancien echantillon (analyze.py) :
+    #   1. centroide 2166 Hz  -> "aigu". S_Land_Light, valide, est a 780 Hz.
+    #   2. attaque 0.1 ms     -> "sec". La rampe de 8 ms existait bien dans
+    #      l'enveloppe, mais `trim` la MANGEAIT : elle est sous -60 dBFS de la
+    #      crete, donc coupee a l'export. D'ou trim_out=False dans le CATALOG.
+    #   3. crete -3.4 dBFS    -> "trop fort". Voir la cle "gain" ci-dessous.
     "jump": {
-        "dur":          0.120,
-        "f0":           1600.0,   # le souffle descend legerement
-        "f1":           700.0,
-        "width":        3.0,
-        "attack":       0.008,    # "attaque douce" : surtout pas un clic
-        "tau":          0.030,
-        "release":      0.030,    # "queue nulle" : on coupe net
+        "dur":          0.155,    # 0.120 de corps + la rampe d'attaque douce
+        "f0":           980.0,    # etait 1600
+        "f1":           330.0,    # etait 700
+        "width":        2.4,      # etait 3.0 : bande moins soufflante
+        "attack":       0.024,    # "attaque douce" : etait 0.008
+        "tau":          0.042,
+        "release":      0.055,    # "queue nulle" : on coupe net, mais sans clic
         "amp":          1.00,
-        "hpf":          160.0,
+        "hpf":          90.0,     # etait 160 : laisse passer le corps du souffle
+        # dB APRES normalisation, applique par `render` (cf. `_e`).
+        # SPEC_AUDIO §2.1 donne -8 dB a S_Jump et -3 dB a S_Dash, le son de
+        # mouvement le plus fort. Les SCL_* n'existent pas encore (§9, S1 non
+        # livre) : le seul porteur possible de cet ecart est l'echantillon.
+        # -8 - (-3) = -5 dB.
+        "gain":         -5.0,
     },
 
     # "clic mat + basse courte, pas de queue"
@@ -272,17 +288,49 @@ P = {
     },
 
     # "claquement + resonance"
+    #
+    # RESYNTHESE J14e — retour de Louis : "il sonne pas bien" ; on n'entend pas
+    # qu'on S'ACCROCHE. Mesure de l'ancien echantillon : centroide 2714 Hz,
+    # crest 20 dB, 17 % d'energie au-dessus de 4 kHz — c'etait un claquement
+    # metallique sec, et RIEN d'autre. Les 4 partiels a tau <= 45 ms mouraient
+    # sous le transitoire.
+    #
+    # Le son ne raconte pas un impact, il raconte un CONTACT QUI DURE. Quatre
+    # couches, dans l'ordre ou l'oreille les lit :
+    #   clack  : le contact (court, mais plus bas et moins dominant qu'avant)
+    #   body   : le poids du corps qui arrive sur le mur (260 -> 150 Hz)
+    #   res    : le mur qui resonne — partiels BAS et LONGS (beton, pas metal)
+    #   scuff  : LA COUCHE QUI MANQUAIT. Frottement qui MONTE apres l'impact,
+    #            centre sur les memes pics que S_WallRide_Loop (980/1520 Hz) :
+    #            le one-shot se resout dans le timbre de la boucle, ce qui EST
+    #            la sensation d'accroche.
     "wallride_enter": {
-        "dur":          0.180,
-        "clack_lo":     1800.0,
-        "clack_hi":     8000.0,
-        "clack_tau":    0.008,    # a 4 ms le claquement ne pesait rien face
-        "clack_amp":    1.35,     # aux partiels : 2.5 % d'energie au-dessus de 4 kHz
-        # partiels inharmoniques : c'est l'inharmonicite qui fait "metal"
-        "res_hz":       (970.0, 1490.0, 2280.0, 3410.0),
-        "res_tau":      (0.045, 0.035, 0.025, 0.015),
-        "res_amp":      0.42,
-        "hpf":          200.0,
+        "dur":          0.220,    # etait 0.180 : il faut de la place pour scuff
+        "clack_lo":     700.0,    # etait 1800
+        "clack_hi":     4500.0,   # etait 8000
+        "clack_tau":    0.006,
+        "clack_amp":    0.90,     # etait 1.35 : il ne doit plus ecraser le reste
+        "body_f0":      260.0,
+        "body_f1":      150.0,
+        "body_dur":     0.090,
+        "body_curve":   0.45,
+        "body_tau":     0.032,
+        "body_amp":     0.85,
+        # partiels inharmoniques BAS : beton/panneau, plus la ferraille de 3.4 kHz
+        "res_hz":       (430.0, 640.0, 950.0, 1380.0),
+        "res_tau":      (0.110, 0.085, 0.060, 0.040),
+        "res_amp":      0.55,
+        # frottement : bande large filee sur les pics de S_WallRide_Loop
+        "scuff_delay":  0.022,
+        "scuff_dur":    0.170,
+        "scuff_lo":     820.0,
+        "scuff_hi":     2600.0,
+        "scuff_peaks":  (980.0, 1520.0),
+        "scuff_q":      9.0,
+        "scuff_attack": 0.045,    # il MONTE : c'est ca, "s'accrocher"
+        "scuff_rel":    0.070,
+        "scuff_amp":    0.50,
+        "hpf":          90.0,     # etait 200 : le body doit passer
         "width":        0.35,
     },
 
@@ -937,12 +985,14 @@ def s_enemy_death(rng: np.random.Generator) -> np.ndarray:
 # --------------------------------------------------------------------------
 
 def s_jump(rng: np.random.Generator) -> np.ndarray:
-    """S_Jump — 120 ms, 2D, -8 dB. "souffle court, attaque douce, queue nulle"."""
+    """S_Jump — 155 ms, 2D, -8 dB. "souffle court, attaque douce, queue nulle"."""
     p = P["jump"]
     body = sweep_bandpass(noise(p["dur"], rng), p["f0"], p["f1"], p["width"], 0.6)
     env = env_perc(p["dur"], p["attack"], p["tau"]) * env_ar(p["dur"], 0.0, p["release"])
     mix = highpass(body * env * p["amp"], p["hpf"])
-    return widen(declick(fit(mix, p["dur"])), rng, 0.22)
+    # declick sans fade-in : la rampe de 24 ms d'env_perc EST l'attaque douce,
+    # un fade supplementaire ne ferait que la dupliquer.
+    return widen(declick(fit(mix, p["dur"]), 0.0), rng, 0.22)
 
 
 def s_land_light(rng: np.random.Generator) -> np.ndarray:
@@ -1029,13 +1079,29 @@ def s_slide_end(rng: np.random.Generator) -> np.ndarray:
 
 
 def s_wallride_enter(rng: np.random.Generator) -> np.ndarray:
-    """S_WallRide_Enter — 180 ms, 2D, -6 dB. "claquement + resonance"."""
+    """S_WallRide_Enter — 220 ms, 2D, -6 dB. "claquement + resonance".
+
+    Le son doit dire "je suis colle au mur", pas "j'ai tape dans un mur" :
+    c'est le `scuff` qui monte apres l'impact qui porte cette information,
+    et il est accorde sur les pics de S_WallRide_Loop pour que le one-shot
+    se fonde dans la boucle qui demarre au meme instant.
+    """
     p = P["wallride_enter"]
     clack = (bandpass(noise(0.025, rng), p["clack_lo"], p["clack_hi"])
              * env_perc(0.025, 0.0002, p["clack_tau"]) * p["clack_amp"])
+    body = (sine_sweep(p["body_f0"], p["body_f1"], p["body_dur"], p["body_curve"])
+            * env_perc(p["body_dur"], 0.0015, p["body_tau"]) * p["body_amp"])
     res = layer(*[ring(hz, p["dur"], tau)
                   for hz, tau in zip(p["res_hz"], p["res_tau"])]) * p["res_amp"]
-    mix = highpass(fit(layer(clack, res), p["dur"]), p["hpf"])
+
+    raw = bandpass(noise(p["scuff_dur"], rng), p["scuff_lo"], p["scuff_hi"])
+    for hz in p["scuff_peaks"]:
+        raw = raw + resonate(raw, hz, p["scuff_q"]) * 0.6
+    scuff = (raw * env_ar(p["scuff_dur"], p["scuff_attack"], p["scuff_rel"])
+             * p["scuff_amp"] / (1.0 + len(p["scuff_peaks"]) * 0.6))
+
+    mix = layer(clack, body, res, at(p["scuff_delay"], scuff))
+    mix = highpass(fit(mix, p["dur"]), p["hpf"])
     return widen(declick(mix), rng, p["width"])
 
 
@@ -1465,9 +1531,19 @@ def _boss_tell_c(rng: np.random.Generator) -> np.ndarray:
 # CATALOGUE ET RENDU
 # ==========================================================================
 
-def _e(recipe, family, variants, seed, trim_out=True, loop=False):
+def _e(recipe, family, variants, seed, trim_out=True, loop=False, gain=0.0):
+    """
+    `gain` : dB appliques APRES la normalisation a -3 dBFS, en plus de l'ecart
+    de gain propre a chaque variante.
+
+    A n'utiliser que pour porter la colonne "dB" de SPEC_AUDIO §2 quand aucune
+    Sound Class ne peut la porter (les SCL_* sont planifies en S1 et n'existent
+    pas encore). Valeur = dB_du_son - dB_du_son_le_plus_fort_de_sa_famille.
+    Le jour ou les SCL_* arrivent, ces gains reviennent a 0 et la hierarchie
+    reprend son role : DEUX porteurs du meme ecart seraient un bug (R3).
+    """
     return dict(recipe=recipe, family=family, variants=variants,
-                seed=seed, trim=trim_out, loop=loop)
+                seed=seed, trim=trim_out, loop=loop, gain=gain)
 
 
 def _layers(recipes, family, seed, loop=True, trim_out=True):
@@ -1480,7 +1556,7 @@ def _layers(recipes, family, seed, loop=True, trim_out=True):
     interchangeables, et un noeud `Random` sur ces index serait un bug.
     """
     return dict(layers=recipes, family=family, seed=seed,
-                loop=loop, trim=trim_out)
+                loop=loop, trim=trim_out, gain=0.0)
 
 
 # Les familles suivent 06_CONVENTIONS §5 : Content/OVERDRIVE/Audio/SFX/<Famille>/
@@ -1496,7 +1572,11 @@ CATALOG = {
     "S_Heat_Warning":         _e(s_heat_warning,     "Combat",   VARIANTS_2, 7001),
 
     # --- Mouvement (§2.1) ---
-    "S_Jump":                 _e(s_jump,             "Movement", VARIANTS_3, 8001),
+    # trim=False : le trim mangeait la rampe d'attaque de 24 ms (elle est sous
+    # -60 dBFS de la crete), ce qui rendait au joueur un son "sec" alors que la
+    # fiche demande "attaque douce". gain=-5 : cf. la cle "gain" de P["jump"].
+    "S_Jump":                 _e(s_jump,             "Movement", VARIANTS_3, 8001,
+                                 trim_out=False, gain=P["jump"]["gain"]),
     "S_Land_Light":           _e(s_land_light,       "Movement", VARIANTS_3, 8101),
     "S_Land_Heavy":           _e(s_land_heavy,       "Movement", VARIANTS_3, 8201),
     "S_Dash":                 _e(s_dash,             "Movement", VARIANTS_2, 8301),
@@ -1583,7 +1663,7 @@ def render(name: str) -> list[Path]:
 
         # normaliser d'abord (SPEC_AUDIO §7), puis appliquer l'ecart de gain
         # de la variante : sinon la normalisation l'annulerait.
-        x = gain_db(normalize(x, -3.0), db)
+        x = gain_db(normalize(x, -3.0), db + e.get("gain", 0.0))
 
         path = OUT / family / f"{name}_{i:02d}.wav"
         write_wav(path, x)

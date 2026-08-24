@@ -1166,16 +1166,13 @@ Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué · `[
 > aucun outil ne crée ni n'écrit un `CurveFloat` (`12_PIEGES §5.114`), même famille que les enums.
 > **Recalibrées au J14d** en `(0→0) (1800→0) (3000→25)` sur la croisière réelle mesurée.
 >
-> ⚠️ **Deux dettes ouvertes, signalées et NON traitées — à ne pas perdre** :
-> 1. **`NS_LaserBeam` tourne sur un ruban ADDITIF** (`DefaultRibbonMaterial`). C'est le piège
->    `§5.126` — celui-là même qui a été corrigé pour les 5 autres systèmes en créant `M_VFX_Unlit`.
->    Sur une ville blanche en plein jour, un additif se délave : le faisceau tiendra contre le ciel
->    et disparaîtra contre un mur. Correctif = un `M_VFX_Beam` + une ligne.
-> 2. **Deux valeurs linéaires concurrentes pour `OD_Magenta_Player`** cohabitent dans la doc :
->    `(0.910, 0.200, 0.431)` (HEX ÷ 255, utilisé par `NS_LaserBeam`) contre `(0.807, 0.033, 0.156)`
->    (conversion sRGB→linéaire correcte qu'impose `PALETTE.md §8`, utilisée par le hitmarker et les
->    5 systèmes du J14b). **Conséquence visible : le muzzle est plus saturé que le faisceau.**
->    C'est un arbitrage d'image, il revient à Louis.
+> ✅ **Deux dettes ouvertes, SOLDÉES au J14f** (2026-08-24) :
+> 1. ~~**`NS_LaserBeam` tourne sur un ruban ADDITIF** (`DefaultRibbonMaterial`). C'est le piège
+>    `§5.126` — celui-là même qui a été corrigé pour les 5 autres systèmes en créant `M_VFX_Unlit`.~~
+>    → **`M_VFX_Beam` créé, renderer réassigné.** Voir J14f.
+> 2. ~~**Deux valeurs linéaires concurrentes pour `OD_Magenta_Player`** cohabitent dans la doc :
+>    `(0.910, 0.200, 0.431)` (HEX ÷ 255) contre `(0.807, 0.033, 0.156)`.~~
+>    → **Arbitrage tranché : la palette gagne.** Les 3 porteurs sont alignés. Voir J14f.
 
 - [x] **Dette J8 SOLDÉE** *(2026-08-22)* : `NS_LaserBeam` remplace la ligne de debug.
       → **`NS_LaserBeam`** (`VFX/Niagara/`) créé par outil à partir du template moteur
@@ -1366,7 +1363,7 @@ Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué · `[
       `ChildActorTemplate` `…_CAT` de l'arme · `Dash_GEN_VARIABLE` du composant · les CDO de
       `BP_Enemy_Grunt` et `BP_Enemy_Shooter` · les **7 ennemis placés** dans `L_Sandbox_Movement`.
       Avant écriture, **tous** valaient `None`. Nouvelle entrée `12_PIEGES §5.127`.
-- [ ] ⚠️ **À remonter à Louis, non corrigé** :
+- [x] ✅ **Remonté à Louis, CORRIGÉ au J14f** (2026-08-24) :
       → **`NS_LaserBeam` tourne sur le ruban ADDITIF du moteur** (`DefaultRIbbonMaterial`) : même
       problème de lisibilité que celui corrigé pour les cinq autres. Asset explicitement hors périmètre
       de cette session, correctif = une ligne (`SetRendererData` vers un futur `M_VFX_Beam`).
@@ -1479,6 +1476,141 @@ Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué · `[
       clampe-t-il son `Alpha` ? Si oui, tout multiplicateur `> 1` serait silencieusement ramené à 1 —
       le knockback ne pourrait plus que **rétrécir**, jamais grandir, et le bug serait **à moitié
       invisible** (les multiplicateurs `< 1`, eux, marcheraient). Arbre de décision : journal du jour.
+
+### J14e — L'audio du J14 : 2 échantillons refaits, les 4 boucles et `S_Dash_Ready` câblés
+
+> ⏳ **Non joué, et je ne peux pas l'écouter** (R8). Tout ce qui suit est mesuré : `analyze.py` sur
+> les WAV, lecture pin par pin des graphes, relevés sur l'instance PIE. Commit en attente (`R10`).
+> 🖐️ **Un geste manuel reste dû** — cf. l'avant-dernière ligne.
+
+- [x] **1 — `S_Jump` ×3 et `S_WallRide_Enter` ×2 resynthétisés** *(2026-08-23)*
+      → Retours de Louis du J11 (`SPEC_AUDIO §2.1`, encadré « Retours de playtest »).
+      → `S_Jump` : centroïde **2166 → 1167 Hz**, montée à −6 dB **0.4 → 11.7 ms**, crête
+      **−3.4 → −8.5 dBFS**. **La cause du « sec » n'était pas l'enveloppe** : la rampe de 8 ms
+      existait déjà, c'est `trim` qui la mangeait (elle passe sous −60 dBFS de la crête).
+      `trim_out=False` + attaque portée à 24 ms.
+      → `S_WallRide_Enter` : centroïde **2714 → 1822 Hz** (`S_WallRide_Loop` est à **1965 Hz** :
+      l'accroche vit désormais dans la bande de la boucle qu'elle annonce), crest **20 → 16.2 dB**.
+      Deux couches neuves — `body` (le poids du corps) et surtout **`scuff`**, un frottement qui
+      *monte* après l'impact, résonné sur **980 / 1520 Hz = les pics exacts de `S_WallRide_Loop`**.
+      → **Champ `gain` ajouté au catalogue de synthèse** pour porter la colonne « dB » de
+      `SPEC_AUDIO §2` tant qu'aucune `SCL_*` n'existe. `S_Jump` = `−8 − (−3)` = **−5 dB**.
+      ⚠️ À remettre à 0 le jour où les Sound Classes arrivent (sinon double vérité, R3).
+- [x] **2 — Les 4 boucles, dans `BPC_PlayerAudio`** *(2026-08-23)* — `SPEC_AUDIO §8.2b`, neuf.
+      → 4 `AudioComponent` persistants créés au `BeginPlay` par **`CreateSound2D`** (pas `Spawn` :
+      slide et wall ride doivent rester muets jusqu'à leur fondu), détruits sur `EventEndPlay`.
+      → 11 fonctions neuves, **aucune écrite en DSL** : `Audio|Components|Audio|FadeIn` est un
+      `type_id` **ambigu** et seul `create_node` sait passer `declaring_class` (`§5.138`).
+      → **`BPC_MovementState`, `BPC_Slide` et `BPC_WallRide` : zéro modification.** Le slide et le
+      wall ride démarrent leur boucle **depuis l'intérieur** de `PlaySlideStart` / `PlaySlideEnd` /
+      `PlayWallRideEnter`, déjà branchées au J11 (4 → 5 nœuds chacune).
+      → 💀 **Les 4 `SoundWave` de boucle étaient `bLooping = false`** : elles auraient joué 2 s puis
+      se seraient tues, sans qu'aucun graphe ne le montre (`§5.140`). Posé à `true`, relu.
+- [x] **3 — Le vent, calé sur la croisière RÉELLE : 1800 → 3000 uu/s** *(2026-08-23)*
+      → Même arbitrage qu'au J14d pour les speed lines et le FOV. Un vent qui ne monterait qu'à
+      partir de 2500 ne s'entendrait **jamais** en conduite normale (`12_PIEGES §6.24`).
+      → 9 clés `Instance Editable` dans `07_TUNING §16`, formules incluses. La couche 3–6 kHz suit
+      **`Wind01²`**, donc elle n'apparaît que dans le haut du registre (`SPEC_AUDIO §4.2`).
+      → Alimenté par le dispatcher **existant** `OnSpeedChanged` — meilleur qu'un timer 20 Hz : zéro
+      appel à vitesse stable, meilleure résolution quand elle change.
+      → **Mesuré en PIE, deux points** : `Wind01 = 0` → `0.0500 / 0.0000` (attendu `0.0500 / 0.0000`) ;
+      `Wind01 = 0.2857` → `0.3214 / 0.0490` (attendu `0.32143 / 0.04898`). Le second point valide
+      **aussi le carré** de la couche haute — en linéaire elle aurait rendu `0.171`.
+- [x] **4 — `S_Dash_Ready` : dispatcher `OnDashRecharged` sur `BPC_Dash`** *(2026-08-23)*
+      → **`UpdateCharges` : 22 → 24 nœuds.** Aucune logique de charges, de cooldown ni de vélocité
+      touchée ; **une seule** connexion existante re-routée (`FunctionEntry.then`).
+      → ⚠️ Le `Branch` est **avant** les deux `Set`, et c'est structurel : sa condition vient d'une
+      chaîne de nœuds **purs** lisant `DashCharges` et `ChargeTimer`. Placé après, il aurait relu les
+      valeurs neuves, la condition aurait été toujours fausse, et le son ne serait **jamais** parti —
+      `12_PIEGES §2.3b`, compilation verte.
+      → Recomptage des **18** graphes de `BPC_Dash` : seul `UpdateCharges` a bougé.
+      `BP_PlayerCharacter:EventGraph` 66 → 74, les 9 events d'input intacts (contrôle **sur les pins**).
+- [x] **6 pièges neufs consignés** *(2026-08-23)* — `12_PIEGES §5.137` à `§5.142` : `set_properties`
+      n'applique que **la première** propriété sur une instance PIE (prouvé par A/B en inversant
+      l'ordre des clés) · les `type_id` en double sont des surcharges, `declaring_class` tranche ·
+      aucun outil MCP n'importe ni ne réimporte, et l'auto-réimport ne se déclenche pas · un
+      `SoundWave` naît `bLooping = false` · deux interpréteurs Python, un seul porte `numpy` · une
+      sonde PIE dont le pawn est recréé entre l'armement et la mesure rend un `0` crédible et faux.
+- [ ] 🖐️ **GESTE MANUEL DÛ — les 5 WAV ne sont PAS réimportés.** Aucun toolset ne sait le faire
+      (`§5.139`) et l'auto-réimport ne s'est pas déclenché (mesuré : `duration` inchangée).
+      **Content Browser → `Audio/SFX/Movement/` → sélectionner `S_Jump_01/02/03` et
+      `S_WallRide_Enter_01/02` → clic droit → Reimport → sauvegarder.** Preuve que c'est fait :
+      la `duration` des `SoundWave` doit passer de `0.115 / 0.107 / 0.127` à **`0.155 / 0.144 / 0.169`**
+      et de `0.179 / 0.164` à **`0.220 / 0.202`**. **Tant que ce n'est pas fait, Louis entend encore
+      les anciens échantillons** ; le reste du lot ne dépend pas de ce geste.
+- [x] **Aucun échafaudage laissé.** Les sondes vivaient uniquement sur l'instance PIE
+      (`speedBroadcastMinDelta`, seuils du vent), remises à `1.0` / `1800` / `3000` et **relues** ;
+      PIE arrêtée. Le graphe scratch `ZZScratch`, créé pour sonder les pins sans polluer un graphe
+      validé (`§2.12`), a été **supprimé** — `BPC_PlayerAudio` porte 21 graphes, aucun `ZZ*`.
+
+### J14f — Le faisceau sort de l'additif, un seul magenta, et le dash laisse une traînée
+
+> ⏳ **Non joué.** Tout est vérifié dans l'éditeur : compilation Niagara 0/0, log moteur relu après
+> chaque écriture de matériau, diff avant/après de 390 champs sur `NS_LaserBeam`, recomptage des
+> 18 graphes de `BPC_Dash`. **Aucune de ces preuves ne dit qu'un pixel s'affiche** (`R12`,
+> `12_PIEGES §5.117`). Commit en attente du retour de Louis (`R10`).
+
+- [x] **1 — `M_VFX_Beam` : `NS_LaserBeam` sort du ruban additif** *(2026-08-24)* — dette J14b n°1.
+      → **`Content/OVERDRIVE/VFX/Materials/M_VFX_Beam`** : 24 expressions, `MD_Surface`,
+      **`BLEND_Translucent`**, `MSM_Unlit`, `TwoSided`, `bUsedWithNiagaraRibbons`. Contour navy
+      intégré, comme `M_VFX_Unlit` — mais sur un masque **linéaire en `V`** (traversée de la
+      largeur du ruban), pas radial. Une instance : **`MI_VFX_Trail`**.
+      → 💀 **`ParticleColor` et non `VertexColor`** : mesuré en lisant le graphe de
+      `DefaultRIbbonMaterial` avant d'écrire le nôtre, plutôt qu'en recopiant `M_VFX_Unlit`.
+      → **Vérification du log obligatoire (`§5.130`) avec sonde discriminante** : blend fautif posé
+      exprès → **2 `LogMaterial: Warning`** ; `MD_Surface` + `BLEND_Translucent` → **0**. Sur
+      l'ensemble de la session, ces deux warnings volontaires sont les **seuls** du log.
+      → **Rien d'autre du système n'a bougé** : empreinte de **390 champs** avant/après, **5**
+      diffèrent — le matériau du renderer, et les 3 canaux + la description de `User.BeamColor`.
+      `Absolute Beam Start/End` (`true`), `Loop Duration` et `Lifetime` (0.35 s), `bLocalSpace`
+      (`false`), `BeamWidth` (4 uu) et les 4 User Params relus **un par un** : intacts.
+- [x] **2 — Un seul magenta joueur** *(2026-08-24)* — dette J14b n°2, arbitrage appliqué.
+      → **`PALETTE.md §8` fait autorité** (`D3`) et R3 interdit deux vérités : la valeur retenue est
+      **`(0.806952, 0.033105, 0.155926)`**, la conversion sRGB→linéaire. L'ancienne
+      `(0.910, 0.200, 0.431)` était le HEX ÷ 255.
+      → **Balayage complet des 260 assets de `/Game/OVERDRIVE`** (36 CDO lisibles, 8 portant au
+      moins une `LinearColor`) : **exactement 2 Blueprints** portaient la mauvaise valeur —
+      `BP_LaserWeapon.BeamColor` et `BP_TargetDummy.DebugHitSphereColor`. `WBP_Hitmarker` portait
+      déjà la bonne. Aucune autre occurrence.
+      → Écrit et relu sur **11 porteurs** : CDO de `BP_LaserWeapon` · son `…_CAT` sur
+      `BP_PlayerCharacter` · CDO de `BP_TargetDummy` · les **7 dummies placés** dans
+      `L_Sandbox_Movement` (tous à l'ancienne valeur, `§5.127` confirmé une fois de plus) ·
+      `NS_LaserBeam.User.BeamColor`. Zéro instance de `BP_LaserWeapon` en niveau.
+      → ⚠️ **Mesuré avant d'écrire** : `AddUserVariables` sur un nom **existant** écrase le défaut,
+      il ne duplique pas — testé sur une **copie jetable** de `NS_LaserBeam`, pas sur l'asset validé.
+      → **Conséquence voulue : le faisceau devient plus saturé.** C'est un changement d'image,
+      Louis juge.
+- [x] **3 — `NS_Dash_Trail`** *(2026-08-24)* — dernier P0 mouvement de `SPEC_VFX §2.4`.
+      → **`VFX/Niagara/NS_Dash_Trail`** : 1 émetteur `Trail`, CPU, `Once`, ruban sur `MI_VFX_Trail`,
+      `CurveTension = 0.5`. 5 User Params (`TrailColor`, `TrailWidth 40`, `TrailLife 0.20`,
+      `TrailDuration 0.16 = Dash_Duration`, `TrailSpawnRate 120`). `07_TUNING §16`.
+      → **Fondu sans courbe** : `Ribbon Width Scale` et `Scale Alpha` ← `OneMinusFloat(NormalizedAge)`.
+      C'est la parade au fait qu'aucun outil n'écrit un `CurveFloat` (`§5.114`).
+      → ⚠️ **`bLocalSpace = false`, à l'opposé de `§5.133`, et volontairement** : une traînée doit
+      rester **derrière** le joueur. À `true`, tous les points s'écraseraient sur le composant et il
+      n'y aurait plus de traînée. Le composant, lui, est bien attaché.
+      → **`BPC_Dash.StartDash` : 41 → 46 nœuds**, chirurgie pure. **Une seule connexion neuve**, sur
+      le pin `then` de `SpawnSystemAtLocation` (`NS_Dash`, J14b) qui était **libre** — carte d'exec
+      relevée avant/après, identique à une arête près. **Aucune** logique de charges, de cooldown ou
+      de vélocité touchée. Les **17 autres graphes recomptés à l'identique** (`assert`).
+      → 2 clés `Instance Editable` catégorie `FX` : `DashTrailFX` et `DashTrailOffset (0,0,−40)`,
+      écrites et relues sur le CDO **et** sur `Dash_GEN_VARIABLE` (`§5.127`). Zéro
+      `BP_PlayerCharacter` placé en niveau.
+      → **Point non spécifié, tranché ici** : d'où part la traînée. Décision + justification dans
+      `SPEC_VFX §2.4` et `07_TUNING §16`.
+- [x] **4 pièges neufs consignés** *(2026-08-24)* — `12_PIEGES §5.143` à `§5.146` :
+      **`AddModule` n'est pas idempotent** (ma propre erreur : un script lecture+écriture relancé
+      3 fois a triplé 3 modules, en silence total) · `GetSystemCompileState` expire à 120 s
+      indéfiniment et une **sauvegarde** débloque · le pin imbriqué d'un dynamic input ne se devine
+      pas (`OneMinusFloat.Float`, pas `.Value`) · nuance à `§5.130` : `recompile` alerte parfois,
+      donc ne jamais s'y fier. Plus une **exception ajoutée à `§5.133`** : local space pour un flash
+      accroché, world space pour une traînée.
+- [ ] ⚠️ **Observation non expliquée, sans effet mesuré** : `NS_Dash_Trail` garde
+      `/Niagara/DefaultAssets/DefaultRIbbonMaterial` dans ses **dépendances de package**, alors que
+      son unique renderer pointe bien sur `MI_VFX_Trail` (relu). `NS_LaserBeam`, lui, a perdu cette
+      dépendance. Résidu du template `LocationBasedRibbon` ; re-poser le matériau puis re-sauver ne
+      la retire pas. **Ce qui rend est `RendererProperties.Material`** — donc aucun impact attendu,
+      mais c'est écrit pour que personne ne le redécouvre comme un bug.
 
 ---
 

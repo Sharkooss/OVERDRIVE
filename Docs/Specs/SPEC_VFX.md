@@ -100,7 +100,8 @@ GPU sim pour < 50 particules · texture de fumée téléchargée · systèmes Ca
 > | `NS_LaserImpact` | `NS_Laser_Impact_Surface` **et** `NS_Laser_Impact_Enemy` (fusionnés) | `Ring` + `Shards` |
 > | `NS_Headshot` | `NS_Laser_Impact_Headshot` | `Core` + `Ring` + `Shards` |
 > | `NS_EnemyDeath` | `NS_Enemy_Death_Shatter` **et** `NS_Enemy_Death_Ring` (fusionnés) | `Ring` + `Shards` |
-> | `NS_Dash` | `NS_Dash_Burst` **seulement** — `NS_Dash_Trail` (ribbon) **reste à faire** | `Ring` + `Shards` |
+> | `NS_Dash` | `NS_Dash_Burst` **seulement** | `Ring` + `Shards` |
+> | `NS_Dash_Trail` | `NS_Dash_Trail` — **fait au J14f**, seul asset dont le nom colle au catalogue | `Trail` (ribbon) |
 >
 > **Fusions assumées** : deux systèmes qui se déclenchent toujours ensemble au même point deviennent
 > deux **émetteurs** d'un même système. Un seul `SpawnSystemAtLocation`, un seul asset à régler, un
@@ -198,7 +199,7 @@ GPU sim pour < 50 particules · texture de fumée téléchargée · systèmes Ca
 | Asset | Déclencheur | Durée | Couleur | Taille | Particules | Prio |
 |---|---|---|---|---|---|---|
 | `NS_Dash_Burst` | `BPC_Dash.OnDashPerformed` | 0.20 s | `OD_Magenta_Player` | anneau 200 uu | 1 anneau + 10 shards | **P0** |
-| `NS_Dash_Trail` | pendant `Dash_Duration` | 0.16 s + 0.2 s fade | `OD_Magenta_Player` | épaisseur 40 uu | 1 ribbon | **P0** |
+| `NS_Dash_Trail` | pendant `Dash_Duration` | 0.16 s + 0.2 s fade | `OD_Magenta_Player` | épaisseur 40 uu | 1 ribbon | **FAIT (J14f)** |
 | `NS_Slide_Sparks` | boucle pendant `E_MovementState.Sliding` | boucle | `OD_Magenta_Player` | 15 uu / particule | 8 spawn/s, GPU | **P0** |
 | `NS_Slide_Start` | entrée de slide | 0.2 s | `OD_Magenta_Player` | 120 uu | 12 | P1 |
 | `NS_WallRide_Contact` | boucle pendant `WallRiding`, au point de contact | boucle | `OD_Red_Traversal` | 20 uu | 12 spawn/s, GPU | **P0** |
@@ -663,12 +664,73 @@ Budget : **VFX ≤ 2.0 ms GPU**.
 > le switch de forme `Shape` (Disc / Ring / **Star** / **Streak**), `Flicker`, et `RingThickness`
 > comme paramètre distinct (l'épaisseur se règle par `InnerRadius` + `BodyRadius`). Aucun de ces
 > quatre n'était nécessaire aux cinq systèmes du J14b ; les ajouter est un travail borné le jour où
-> un système en aura besoin. **`M_VFX_Beam`, `M_VFX_Mesh_Unlit` et `M_VFX_Distortion` n'existent
-> toujours pas** — `NS_LaserBeam` tourne donc encore sur le ruban additif du moteur (`§5.126`).
+> un système en aura besoin. ~~**`M_VFX_Beam`, `M_VFX_Mesh_Unlit` et `M_VFX_Distortion` n'existent
+> toujours pas** — `NS_LaserBeam` tourne donc encore sur le ruban additif du moteur (`§5.126`).~~
+> **`M_VFX_Beam` existe depuis le J14f** (encadré suivant). `M_VFX_Mesh_Unlit` et `M_VFX_Distortion`
+> restent à faire.
 >
 > ❌ **Non vérifié : le rendu à l'écran.** `12_PIEGES §5.117` — l'outil de capture ne rend pas la vue
 > de jeu. Le contraste réel des cinq systèmes devant le ciel, un mur blanc au soleil et un mur blanc
 > à l'ombre (checklist §9, point 7) est **entièrement à juger par Louis, manche en main**.
+
+> ### ✅ `M_VFX_Beam` — livré le 2026-08-24 (J14f). Le master des rubans.
+>
+> `Content/OVERDRIVE/VFX/Materials/M_VFX_Beam` — **24 expressions**, `MD_Surface`,
+> **`BLEND_Translucent`**, `MSM_Unlit`, `TwoSided`, `bUsedWithNiagaraRibbons`.
+> Une instance en dérive : **`MI_VFX_Trail`** (contour épaissi, pour le ruban large du dash).
+> Chaîne, paramètres et valeurs : **`07_TUNING §16`**.
+>
+> **Pourquoi maintenant** : `NS_LaserBeam` tournait encore sur
+> `/Niagara/DefaultAssets/DefaultRIbbonMaterial`, relu **`BLEND_Additive`** — la dette `§5.126`
+> laissée ouverte au J14b. Sur une ville blanche en plein jour, le faisceau tenait contre le ciel et
+> **disparaissait contre un mur**. Le renderer de `NS_LaserBeam` pointe désormais sur ce master ;
+> **rien d'autre du système n'a bougé** (390 champs comparés avant/après, 5 diffèrent : le matériau,
+> et les 3 canaux + la description de `User.BeamColor`).
+>
+> **Deux différences de fond avec `M_VFX_Unlit`**, toutes deux mesurées et non supposées :
+> 1. **Le masque est linéaire en `V`, pas radial.** Un ruban Niagara donne `UV.g` = traversée de la
+>    largeur. On travaille donc sur `|V − 0.5| × 2` : cœur au centre, contour navy vers les deux
+>    bords. Le contour de `§1.1` règle 2 est donc **le liseré du faisceau**, exactement ce qu'il
+>    faut pour le lire devant un mur blanc.
+> 2. **`ParticleColor`, pas `VertexColor`.** C'est le nœud qu'utilise `DefaultRIbbonMaterial`
+>    lui-même — vérifié en lisant le graphe du matériau moteur avant d'écrire le nôtre.
+>
+> **Vérification du log obligatoire (`§5.130`) — et sonde discriminante.** Substrate est actif :
+> un blend refusé produit *« Default Material will be used in game »* en **warning de log
+> uniquement**. Protocole appliqué : blend fautif posé exprès (`MD_DeferredDecal` + `BLEND_Opaque`)
+> → **2 warnings**, puis `MD_Surface` + `BLEND_Translucent` → **0 warning**. « Pas de warning »
+> prouve donc quelque chose ici, et le matériau compile.
+>
+> ❌ **Non vérifié : le rendu à l'écran** (`§5.117`).
+
+> ### ✅ `NS_Dash_Trail` — livré le 2026-08-24 (J14f)
+>
+> `Content/OVERDRIVE/VFX/Niagara/NS_Dash_Trail` — 1 émetteur `Trail`, CPU Sim, `Once`,
+> `Ribbon Renderer` sur `MI_VFX_Trail`, `CurveTension = 0.5`. Template moteur :
+> `Templates/Emitters/LocationBasedRibbon` (le seul émetteur ruban basé sur la position de
+> l'émetteur), qui ne porte **aucun module de spawn** : `SpawnRate`, `ScaleRibbonWidth` et
+> `ScaleColor` ont été ajoutés. Valeurs : `07_TUNING §16`.
+>
+> **Le fondu se fait sans courbe** : `Ribbon Width Scale` et `Scale Alpha` reçoivent le dynamic
+> input `OneMinusFloat(Particles.NormalizedAge)`. C'est la parade au fait qu'**aucun outil ne sait
+> écrire un `CurveFloat`** (`12_PIEGES §5.114`) — et elle produit exactement le « + 0.2 s fade »
+> demandé par §2.4. Elle comble aussi, pour ce système, l'écart n°2 de la table de
+> correspondance ci-dessus (« les anneaux ne s'agrandissent pas ») : ici la largeur **varie bien
+> avec la vie**.
+>
+> ⚠️ **`bLocalSpace = false`, contre `§5.133` et volontairement.** La règle « `SpawnSystemAttached`
+> exige `bLocalSpace = true` » vaut pour un effet **solidaire** de son support (le muzzle). Une
+> **traînée** demande l'inverse : les points du ruban doivent rester **derrière** le joueur. À
+> `true`, ils seraient tous écrasés sur le composant et il n'y aurait plus de traînée du tout.
+> Le composant, lui, est bien attaché — c'est ce qui fait que le ruban *naît* au bon endroit.
+>
+> **Point non spécifié, tranché ici** : aucune source ne dit **d'où** part la traînée. Décision —
+> attachée à la `CapsuleComponent` du joueur, décalage local `DashTrailOffset = (0, 0, −40)`,
+> exposé en `Instance Editable`. À `(0,0,0)` le ruban naîtrait quasiment dans le near plane de la
+> caméra first-person.
+>
+> ❌ **Non vérifié : le rendu à l'écran, et surtout la question « une traînée se voit-elle en vue
+> subjective ? »** — c'est le vrai risque de ce système et seul Louis peut trancher.
 
 ### 7.1 Additif ou translucide ? — la décision technique de la révision
 
