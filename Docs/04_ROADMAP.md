@@ -1861,8 +1861,12 @@ Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué · `[
         l'échelle **1.44** avec offset `−259`, hitbox tête rayon 86 à `Z 316`.
       → **Vérifié en PIE** : `MaxHealth 400`, `MaxWalkSpeed 150`, état `Dormant` hors des 3500 uu de
         détection. Un `TEST_Tank` est posé dans `L_Sandbox_Movement` à `(0, 2500, 300)`.
-      → ⚠️ **`ArchetypeIndex` est une clé morte** — aucune fonction ne la lit (famille `D40`).
-        Renseignée à `2` par cohérence, sans illusion sur son effet.
+      → 📌 **`ArchetypeIndex` n'est PAS une clé morte — correction de ma propre analyse.**
+        Je l'avais annoncée morte après avoir balayé les 20 graphes de `BP_EnemyBase`. Elle est lue
+        par **`ABP_Enemy`**, pas par la base : `AnimState = f(EnemyState) + 3 × ArchetypeIndex`,
+        ce qui donne Grunt `1/2/3`, Shooter `4/5/6`, **Tank `7/8/9`**. `ArchetypeIndex = 2` était
+        donc indispensable, pas décoratif. **Leçon : « aucune fonction ne la lit » exige de
+        balayer TOUS les Blueprints, pas seulement celui qu'on regarde.**
       → ⚠️ **`SPEC_ENEMIES §6` annonce un `StateTree ST_Enemy_Tank`. Il n'existe pas et n'est pas
         nécessaire** : la FSM de `BP_EnemyBase` fait le travail. La spec est à corriger.
 - [ ] **Dette du Tank — trois points non faits, chacun demandant un arbitrage**

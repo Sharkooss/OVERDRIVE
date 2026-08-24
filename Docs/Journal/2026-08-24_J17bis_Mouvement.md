@@ -225,8 +225,12 @@ Script : `Saved/j17_tank.py`.
 
 ### Deux clés mortes de plus au registre
 
-- **`ArchetypeIndex` n'est lu par aucune fonction** de `BP_EnemyBase` — vérifié en balayant les
-  20 graphes. Famille `D40`. Renseignée à `2` par cohérence, sans illusion.
+- 🔴 **`ArchetypeIndex` : mon diagnostic était FAUX, et je le corrige le jour même.** J'avais
+  balayé les 20 graphes de `BP_EnemyBase`, conclu « clé morte », et publié ça. Elle est lue par
+  **`ABP_Enemy`** : `AnimState = f(EnemyState) + 3 × ArchetypeIndex` — Grunt `1/2/3`,
+  Shooter `4/5/6`, **Tank `7/8/9`**. Renseigner `2` était indispensable.
+  **Leçon : « personne ne lit cette clé » se prouve sur TOUS les Blueprints du projet, pas sur
+  celui qu'on a sous les yeux.** Un `get_dependencies` ou un balayage global, jamais un seul asset.
 - **`SPEC_ENEMIES §6` décrit un `WeakPointHitbox` qui n'existe pas** sur `BP_EnemyBase`, et
   `PDA_EnemyData` n'a **aucune clé** pour son rayon — alors que `07_TUNING §13` en donne la valeur
   mesurée (16 local, 23 en monde). La doc décrivait un système entier qui n'a jamais été construit.
