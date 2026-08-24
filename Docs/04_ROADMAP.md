@@ -1791,15 +1791,69 @@ Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué · `[
         précédés d'un **décroché de 400** — le « déclencheur d'envol » qu'exige `§4.4`.
 - [x] Une bifurcation Safe Way / Speed Way
       → **3** : raccourci A (S5), B (S7), C (S14, gap de 1 600 au dash). `§7` en demandait 2.
-- [ ] **Test** : traverser le niveau sans tirer est déjà agréable — **pour Louis** (`R8`)
+- [x] **Test** : traverser le niveau sans tirer est déjà agréable — **✅ VALIDÉ par Louis le 2026-08-24**,
+      manche en main : « c'est vraiment cool […] le flow du niveau est sympa », 90 s chrono, 0 dégât reçu.
 
 > **Le J16 n'avait plus de contenu à construire** : ses deux livrables étaient déjà dans le blockout
-> du J15, et **mesurés**. Seul le playtest reste, et il n'appartient qu'à Louis.
+> du J15, et **mesurés**. Seul le playtest restait ; il est passé.
 
-### J17 — Sections de combat  ⚠️ **PAS déjà fait, contrairement au J16**
+> ### 🔀 PERMUTATION DE NIVEAUX — 2026-08-24 (J17)
+> Le même playtest a fait dire à Louis : *« comme c'est le premier niveau je pense qu'il faut qu'il
+> agisse comme un tutoriel […] on garde ce niveau pour le 2ᵉ »*.
+> **`SPEC_LEVELDESIGN §7` le disait déjà** — le L1 s'y intitule *« Intro mouvement »*, 90–110 s,
+> 12 ennemis, 5 beats ; le J15 avait livré **2,23× ce brief**. Ce n'est donc pas un changement de
+> scope mais un **retour au brief**, et le compte de 6 niveaux (`03_SCOPE_LOCK §1`) ne bouge pas.
+>
+> | Nom | Contenu depuis le 2026-08-24 |
+> |---|---|
+> | `L_W1_01_Ignition` | **le tutoriel** du J17, 178 acteurs |
+> | `L_W1_02_Redline` | **le niveau du J15**, 447 acteurs, copie conforme vérifiée |
+>
+> Tout ce que la roadmap J15/J16 décrit ci-dessus concerne désormais **`L_W1_02_Redline`**.
 
-> **Vérifié le 2026-08-24, à la demande de Louis** (*« j'ai l'impression que c'est pareil »*).
-> Le J16 l'était ; **le J17 ne l'est pas**, et un des trois points ne concerne même pas ce niveau.
+### J17 — ~~Sections de combat~~ → **Tutoriel `L_W1_01_Ignition`** *(2026-08-24, cf. `Docs/Journal/2026-08-24_J17_Tutoriel.md`)*
+
+> **Le J17 a changé de contenu sur retour de playtest**, pas par dérive. Voir l'encadré
+> « permutation de niveaux » du J16. Ce qui était prévu ci-dessous reste vrai mais se rapporte
+> désormais à `L_W1_02_Redline`, et le Tank glisse au J18.
+
+- [x] **`L_W1_01_Ignition` reconstruit en tutoriel** — 7 sections, ~45 000 uu, **178 acteurs**,
+      cible 50–65 s. Plan : `Docs/Specs/BLOCKOUT_W1_01_TUTORIAL.md`.
+      Générateur déterministe `Saved/j17_tutorial.py` (leçon `12_PIEGES §5.157`).
+      → **Chaque leçon est une forme dont il n'existe qu'une solution**, à `Speed_SprintCap` = 1500 :
+        T1 gap **600** (portée 803, on passe en marchant — la 1ʳᵉ leçon ne punit pas) ·
+        T2 **`Gate_Slide`**, ouverture **140 uu mesurée** (rien d'autre ne passe) ·
+        T3 gap **1600** au wall ride (il faudrait 3000 uu/s au saut) ·
+        T4 gap **1200** au dash (saut 803 → échec ; saut + dash 1703 → réussite, marge 503) ·
+        T5 arène 3200² 4 Grunts + virage 90° · T6 récap + bifurcation Safe/Speed (`10_DoD §5`).
+      → **D75 — pas de barrière d'arène.** Louis proposait de bloquer la sortie tant que les ennemis
+        vivent ; `SPEC_LEVELDESIGN §1 P3` l'interdit nommément (*« rien n'arrête le joueur »*) et `§7`
+        liste `arène fermée par un trigger` en Interdit. Le symptôme (*« on traverse trop facilement
+        les arènes »*) vient de ce que **ne pas tuer ne coûte rien** — c'est le rôle du **score, J18**.
+        **On rejuge manche en main une fois le score branché.**
+      → **D76 — le tutoriel enseigne par la géométrie, pas par un verrou de mécaniques.** La séquence
+        demandée force déjà chaque mécanique dans l'ordre ; un verrou aurait touché `BPC_Slide`,
+        `BPC_Dash` et `BPC_WallRide` (5, 6 et 2 refontes, tous validés manche en main) sans rien
+        ajouter. `§9.1` dit déjà « aucun tutoriel bloquant ».
+      → **D77 — les fosses de rattrapage deviennent des tranchées de 150 uu** (< `h_saut` = 172).
+        On en ressort toujours au saut, donc **aucun acteur n'est posé dans la trajectoire** — c'est
+        ce qui supprime le bug `12_PIEGES §5.159` au lieu de le réparer. Compromis assumé : en T3/T4
+        la tranchée se traverse à pied, les leçons sont **fortement suggérées, pas forcées**.
+      → **`WallRide_DetectDistance` = 70 uu a sauvé la section T3** : le plan posait **un seul mur**
+        à 800 uu de l'axe, il n'aurait jamais été détecté. Remplacé par **deux murs opposés à 1000 uu**,
+        le seul écartement validé au playtest (J6, `07_TUNING §17`). **Mesuré : 1000.0 exact.**
+      → **Mesures** : 27/27 sondes de cote (9 écarts au 1ᵉʳ passage, tous corrigés) · balayages de
+        continuité X et Y au pas de 200 → **0 gap rebouché, 0 trou** · 3 pièges neufs
+        (`12_PIEGES §5.158`–`§5.160`).
+- [ ] **Test** : le tutoriel apprend le jeu sans jamais bloquer — **pour Louis** (`R8`)
+- [ ] `BP_Enemy_Tank` + `DA_Enemy_Tank` — **reporté au J18.** Rien n'existe côté Blueprint
+      (`SK_Enemy_Tank`, `PHYS_Enemy_Tank` et 5 animations seulement) et `§7` donne **L1 = Grunts
+      uniquement**, le Tank apparaissant en **L3**. Construire un ennemi de L3 avant que le L1 ne
+      soit joué serait l'inverse de `R4`.
+- [ ] Calibration des Grunts de `L_W1_02_Redline` — **repoussée après le score (J18)**, pour la
+      raison de `D58` : on ne tune pas un placement dont le coût n'est pas encore mesurable.
+
+<details><summary>État du J17 tel qu'il était planifié avant la permutation (2026-08-24)</summary>
 
 - [ ] `BP_Enemy_Tank` + `DA_Enemy_Tank` — **rien n'existe côté Blueprint.** Recensé dans le projet :
       `SK_Enemy_Tank`, `PHYS_Enemy_Tank`, 5 animations (`A_Tank_Idle/Walk/Slam/SlamWindup/Stagger`)
@@ -1825,6 +1879,8 @@ Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué · `[
       → **Reste à calibrer manette en main** : le nombre par arène, leur placement, et le reste des
         statistiques. Rien de tout ça n'a de sens avant un playtest.
 - [ ] **Test** : il vaut mieux tuer en mouvement qu'à l'arrêt (Test 3) — **pour Louis** (`R8`)
+
+</details>
 
 ### J18 — Scoring
 - [ ] `BPC_ScoreManager` : temps, kills, vitesse, `S_LevelScore`

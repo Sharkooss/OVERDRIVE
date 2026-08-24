@@ -184,7 +184,41 @@ que par slide-boost, dash, wall ride et bunny hop, et **décroît** si le joueur
 | `Slide_MaxDuration` | 3.0 | s | ⛔ **INACTIVE** | ne met plus fin au slide (`D30`). Le compteur tourne encore et s'affiche dans l'overlay (`decay x / 3.00`), **à titre indicatif seulement** |
 | `Slide_Friction` | **0.15** | —/s | À CALIBRER | coefficient de décroissance exponentielle, **appliqué seulement après `Slide_HoldTime`**. **Passé de 0.4 à 0.15 au J4** : ça tombait trop vite, un long tunnel devenait infranchissable |
 | `Slide_ExitSpeedMin` | 1200 | uu/s | ⛔ **INACTIVE** | supprimée du code au J4 (`D30`) : on peut rester en slide **jusqu'à 0 uu/s** tant que la touche est tenue |
-| `Slide_SlopeAccelBonus` | 1800 | uu/s² | À CALIBRER | accélération **vectorielle vers l'aval**, multipliée par `sin(pente)` : 466 / 900 / 1273 uu/s² à 15° / 30° / 45°. Repère : la gravité réelle donnerait `2.4 g × sin θ` = 1176 uu/s² à 30° |
+| `Slide_SlopeAccelBonus` | 1800 | uu/s² | À CALIBRER | accélération **vectorielle vers l'aval**, multipliée par `sin(pente)` : 466 / 900 / 1273 uu/s² à 15° / 30° / 45°. Repère : la gravité réelle donnerait `2.4 g × sin θ` = 1176 uu/s² à 30°. **Depuis le J17 elle est amortie** par `Slide_SlopeSpeedTarget` ci-dessous |
+| `Slide_SlopeSpeedTarget` | **3500** | uu/s | **⚠️ À CALIBRER (J17)** | **plafond asymptotique de la vitesse gagnée en pente.** Clé neuve du 2026-08-24, sur retour de Louis : *« si une slope est trop longue la speed qu'on gagne est bcp trop forte, j'atteins 5000+ juste en glissant […] au-delà de 3500 ça fait tendu »*. ⚠️ **Elle ne vit PAS dans `DA_Movement_Default`** — voir l'encadré ci-dessous |
+
+> ### L'amortissement de pente — exponentielle inversée (J17)
+> `BPC_Slide.SlideStep` et `CrouchStep` multiplient l'accélération de pente par un facteur qui
+> s'annule quand la vitesse atteint la cible :
+> ```
+> accel_effective = Slide_SlopeAccelBonus × dt × MapRangeClamped(v, 0..Target, 1..0)
+>                 = Slide_SlopeAccelBonus × dt × clamp(1 − v / Target, 0, 1)
+> ```
+> Soit `dv/dt = a·sinθ·(1 − v/T)`, dont la solution est `v(t) = T − (T − v₀)·e^(−t/τ)` avec
+> `τ = T / (a·sinθ)`. **La vitesse tend vers `T` sans jamais la dépasser, quelle que soit la
+> longueur ou l'inclinaison de la pente.**
+>
+> | Sur une pente à 30°, depuis 2000 uu/s | 2 s | 4 s | 8 s | ∞ |
+> |---|---|---|---|---|
+> | avant le J17 (accélération constante) | 3800 | 5600 | **plafonnée par `Speed_HardCap` = 6000** | 6000 |
+> | après (τ = 3.9 s) | 2600 | 2960 | 3300 | **3500** |
+>
+> **Ce qui n'a PAS été touché** : `Slide_Friction`, `Slide_HoldTime` et son réarmement (`D24`/`D27`),
+> le virage angulaire (`D26`), le cap lissé (`D53`), le plancher `bForcedSlide`. En dessous de la
+> cible le slide se comporte **exactement** comme validé au J4.
+>
+> ⚠️ **Entrer en slide au-dessus de 3500** (après un wall ride, un dash) : le facteur vaut 0, la pente
+> n'ajoute plus rien — mais elle **ne freine pas** non plus. Seule la friction fait redescendre.
+> Cette clé plafonne la vitesse **produite par les pentes**, pas la vitesse du joueur.
+>
+> 📌 **Écart à R3 assumé et mesuré.** La clé est une variable `Instance Editable` de **`BPC_Slide`**
+> (catégorie `Slide`, défaut **3500**), pas une entrée de `PDA_MovementData`. Raison : une variable
+> ajoutée à `PDA_MovementData` par outil n'est **pas exposée en lecture depuis un autre Blueprint**
+> — `create_node` refuse le getter (`12_PIEGES §5.161`). R3 autorise explicitement les deux formes
+> (*« DataAssets / variables `Instance Editable` + `Category` »*). **À rapatrier dans le DataAsset le
+> jour où Louis ajoutera la clé à la main**, comme pour les enums et les structs.
+> ⚠️ Une clé morte `Slide_SlopeSpeedTarget` avait été créée dans `PDA_MovementData` puis **retirée** :
+> une clé que personne ne lit est exactement le piège `D40`.
 | `Slide_Cooldown` | 0.25 | s | ⛔ **INACTIVE** | l'anti-spam protégeait le boost d'entrée, qui vaut désormais 0. Un cooldown créerait un état « je tiens `Ctrl` et je ne slide pas » — interdit (`D30`) |
 | `Slide_JumpWindow` | 0.20 | s | ⛔ **jamais implémentée** | le saut conserve déjà 100 % du momentum (`SpeedRetention_Jump = 1.0`), la fenêtre n'a pas d'objet en l'état |
 | `Slide_CameraDrop` | 40 | uu | À CALIBRER | descente caméra — **pas de code au J4** : le crouch du CMC fait déjà descendre la caméra de 44 uu (`D21`) |
@@ -416,10 +450,51 @@ franchir, atteindre un mur. Si en playtest il paraît mou, augmenter `Dash_Dista
 | `WallRide_SpeedRetention` | **1.0** | ratio/s | **VALIDÉ 2026-08-19** | **Playtest J6** : la vitesse est conservée **exactement**, ni gain ni perte (**D47**) |
 | `WallRide_UpwardBoost` | **0** | uu/s | **INACTIVE — VALIDÉ 2026-08-19** | **Playtest J6** : on s'accroche **à l'horizontale**, sans pop vertical (**D47**) |
 | `WallJump_ZVelocity` | **1200** | uu/s | **VALIDÉ 2026-08-19** | **Playtest J6** : 800 était **sous** `Jump_ZVelocity` (900) — le wall jump sautait moins haut qu'un saut normal (**D48**) |
-| `WallJump_AwayVelocity` | **1000** | uu/s | **VALIDÉ 2026-08-19** | poussée perpendiculaire au mur (**D48**) |
-| `WallJump_ForwardBoost` | 300 | uu/s | **VALIDÉ 2026-08-19** | gain dans l'axe du regard — inchangé depuis le J1, validé tel quel |
-| `WallRide_SameWallCooldown` | 0.6 | s | À CALIBRER | empêche de camper un seul mur |
+| `WallJump_AwayVelocity` | **700** | uu/s | **⚠️ À CALIBRER (J17)** | poussée perpendiculaire au mur (**D48**). **`1000 → 700` le 2026-08-24, 2ᵉ passe** : à 100 de boost Louis sortait encore à **3200 uu/s**, parce que c'est cette clé — pas le boost — qui domine le gain (quadrature, encadré ci-dessous). ⚠️ **Elle pilote aussi la portée latérale** : `Away × t_air_wj (1.02 s)`, soit **714 uu contre 1020**. Un couloir de wall ride de **1000 uu ne se traverse plus en un saut** — l'écartement de référence de `§17` est à revoir avec le level design |
+| `WallJump_ForwardBoost` | **0** | uu/s | **INACTIVE (J17)** | gain dans l'axe du regard. `300 → 100 → **0**` le 2026-08-24 : *« le boost de vitesse est un peu trop abusé »*, puis *« il faudrait vraiment réduire la poussée latérale aussi ainsi que la poussée forward, c'est trop broken »*. Une valeur > 0 le réactive |
+| `WallRide_SameWallCooldown` | **0.3** | s | **⚠️ À CALIBRER (J17)** | empêche de camper un seul mur. **`0.6 → 0.3` le 2026-08-24**, demandé par Louis : *« on se sent bloqué, c'est pas ce que je veux »* |
 | `WallRide_CameraTilt` | 12 | ° | **VALIDÉ 2026-08-19** | roulis **vers l'extérieur** — câblé au J6 (**D49**). Signe : `Roll = −WallSide × CameraTilt`. Une valeur **négative** inverse le sens |
+<!-- ENCADRÉ QUADRATURE — J17 -->
+
+> ### ⚠️ Le wall jump ne conserve PAS la norme — `D48` dit l'inverse du code (lu au J17)
+> `BPC_WallRide.TryWallJump` calcule :
+> ```
+> V_xy = normalize(regard aplati ⊥ mur) × (RideSpeed + WallJump_ForwardBoost)
+>      + WallNormal × WallJump_AwayVelocity
+> ```
+> Le regard est **projeté hors de la normale** avant normalisation : les deux termes sont donc
+> **orthogonaux**, et les normes s'ajoutent **en quadrature**.
+> ```
+> V_sortie = sqrt( (RideSpeed + ForwardBoost)² + AwayVelocity² )
+> ```
+> **Conséquence : même avec `ForwardBoost = 0`, une chaîne de murs accélère** — la poussée latérale
+> de 1000 uu/s gonfle la norme à chaque saut.
+>
+> Chaîne de 4 sauts depuis **2300 uu/s** (vitesse réelle en jeu, `overdrive-vitesse-reelle-en-jeu`) :
+>
+> | | saut 1 | saut 2 | saut 3 | saut 4 | gain |
+> |---|---|---|---|---|---|
+> | `Fwd 300 / Away 1000` — avant le J17 | 2600 | 2879 | 3143 | **3393** | +1093 |
+> | `Fwd 100 / Away 1000` — 1ʳᵉ passe | 2508 | 2700 | 2879 | **3048** | +748 |
+> | **`Fwd 0 / Away 700`** — aujourd'hui | 2404 | 2504 | 2600 | **2693** | **+393** |
+> | `Fwd 0 / Away 500` | 2354 | 2406 | 2458 | **2508** | +208 |
+>
+> **La clé dominante est `AwayVelocity`, pas le boost** : à `Fwd 0 / Away 1000` la chaîne gagne
+> encore +748. C'est ce qui a fait échouer la 1ʳᵉ passe (Louis sortait toujours à 3200).
+>
+> ### ⚠️ Effet de bord mesuré : `AwayVelocity` pilote aussi la portée latérale
+> `portée = AwayVelocity × t_air_wj (1.02 s)` → **1020 uu à 1000, 714 uu à 700.**
+> `07_TUNING §17` donne **1000 uu** comme écartement de référence des couloirs de wall ride, calé
+> justement sur `Away = 1000` (cf. `Docs/Journal/2026-08-24_J15_Blockout_W1_01.md §3`).
+> **À 700, un couloir de 1000 ne se traverse plus en un saut.** À rejuger avec le level design.
+>
+> 📌 **Le correctif propre reste une correction de graphe, pas une valeur** : renormaliser le vecteur
+> à `RideSpeed + ForwardBoost` après l'addition. Mesuré : à 2300 uu/s cela donne une sortie à
+> **2300 exactement** (gain nul, quel que soit le nombre de sauts) tout en conservant **92 %** de la
+> poussée latérale (917 uu au lieu de 1000) — **strictement mieux que baisser `AwayVelocity`**, qui
+> perd 29 % de portée *et* laisse un gain de +393. C'est ce que `SPEC_MOVEMENT` décrit déjà sous
+> `D48` (« norme conservée, direction libre ») et que le code ne fait pas. **Non fait au J17** :
+> c'est une modification de code validé au J6, elle attend l'accord de Louis.
 | `WallRide_CameraTiltSpeed` | 10 | /s | **VALIDÉ 2026-08-19** | **J6** — vitesse du `FInterpTo` du roulis, aller **et** retour |
 | `WallRide_TraceInterval` | 0.03 | s | À CALIBRER | fréquence des traces de détection (~33 Hz), **accumulateur dans le Tick** et non timer (**D43**) |
 | `WallRide_DetachDotThreshold` | **0.5** | — | **⚠️ À CALIBRER (J8quater)** | `Dot(WishDir_repère_mur, Normal)` au-delà duquel l'input compte comme « je pousse loin du mur ». **Était `0.7` (VALIDÉ J6), passée à `0.5` au J8quater** : `Z+D` en diagonale exacte vaut `cos(45°) = 0.7071`, soit **1 % de marge** au-dessus de l'ancien seuil — Louis demande que `Z+D` décroche de façon fiable. `0.5` = **60° de tolérance**. Revenir à `0.7` est un changement d'une valeur (**D55**) |
@@ -2023,4 +2098,9 @@ Cf. `Docs/11_ARBITRAGES.md D1` pour la règle complète de portée des données.
 | 2026-08-24 | `DetectionRange` Grunt (§13) | `3000` | **`6000`** | **J15**, demandé par Louis. `SPEC_LEVELDESIGN §5.1` dimensionne les niveaux **1 à 3 pour 3 000 uu/s**, et `§8.1` exige à cette vitesse **6 000 uu** de visibilité pour un ennemi **qui attaque** — à 3 000 le Grunt se réveillait quand le joueur était à **1.5 s** de lui, soit une embuscade. **Mesuré en PIE, sonde discriminante** : `engagedCount` = **0 à 6 500 uu**, **1 à 5 500**, **3 à 3 000** (test fait dans cet ordre, l'hystérésis de 400 uu du `BP_LevelManager` fausserait l'inverse). ⚠️ Sans effet sur la charge CPU : `EnemyMaxEngagedSimultaneous = 8` plafonne toujours le nombre d'engagés | À CALIBRER |
 | 2026-08-24 | `MoveSpeed` / `AttackRange` Grunt (§13) | `550` / `200` | **`700` / `700`** | **Correction de doc, pas de gameplay** : l'asset portait déjà ces valeurs (retunées au J13 sans mise à jour du tableau). Relevées en relisant `DA_Enemy_Grunt` pour la ligne ci-dessus | À CALIBRER |
 | 2026-08-24 | `DashTrailOffset` (§16) | — | **`(0, 0, −40)`** | **J14f** — clé neuve, **décidée faute de source** : aucune spec ne dit d'où part la traînée. À `(0,0,0)` elle naît quasiment dans le near plane de la caméra FP. Premier curseur si Louis ne la voit pas | [À CALIBRER] |
+| 2026-08-24 | `WallJump_ForwardBoost` (§9) | `300` | `100` puis **`0`** | **Playtest J17 de Louis**, deux passes. 1ʳᵉ : *« le boost est un peu trop abusé, 3 sauts et on est à 3500 »* → `100`. **Insuffisant, mesuré manche en main : « je sors encore à 3200 »** — parce que le gain vient surtout de `AwayVelocity` en quadrature. 2ᵉ : *« il faudrait vraiment réduire la poussée latérale aussi ainsi que la poussée forward, c'est trop broken »* → `0` | INACTIVE |
+| 2026-08-24 | `WallJump_AwayVelocity` (§9) | `1000` | **`700`** | **Playtest J17, 2ᵉ passe.** C'est la clé **dominante** du gain de vitesse (quadrature) : à `Fwd 0 / Away 1000` une chaîne de 4 sauts gagnait encore +748. Avec `700` : **+393**. ⚠️ **Effet de bord mesuré** : la portée latérale passe de 1020 à **714 uu**, donc un couloir de wall ride de 1000 (`§17`) ne se traverse plus en un saut | ⚠️ À CALIBRER |
+| 2026-08-24 | `WallRide_SameWallCooldown` (§9) | `0.6` | **`0.3`** | **Playtest J17 de Louis** : *« il faudrait diminuer de moitié le cooldown pour re-ride le même mur, là on se sent bloqué c'est pas ce que je veux »*. Division par deux exacte, comme demandé | ⚠️ À CALIBRER |
+| 2026-08-24 | `WallRide_SameWallCooldown` (§9) | `0.3` | **`0.6`** | **Playtest J17, 3ᵉ passe** : *« rallonge un peu le temps de delay entre deux sauts du même mur, c'est un peu abusé, remets comme c'était »*. Retour à la valeur d'origine — la baisse de la 2ᵉ passe est annulée | ⚠️ À CALIBRER |
+| 2026-08-24 | `Slide_SlopeSpeedTarget` (§5) | — | **`3500`** | **Playtest J17** : *« si une slope est trop longue la speed est bcp trop forte, j'atteins 5000+ juste en glissant […] au-delà de 3500 ça fait tendu »*. **Clé neuve** : amortit l'accélération de pente en exponentielle inversée, la vitesse tend vers 3500 sans jamais la dépasser. ⚠️ Vit sur `BPC_Slide` en `Instance Editable`, pas dans le DataAsset (encadré §5) | ⚠️ À CALIBRER |
 | — | — | — | — | *(à remplir au prochain playtest)* | — |

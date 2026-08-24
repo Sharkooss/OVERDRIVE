@@ -176,7 +176,7 @@ Exception : `Pillar`, `Arch`, `Gate` → pivot **bas / centre** (symétriques, t
 | 14 | `SM_Module_Pillar_400` | 400 × 400 × 1600 | bas centre | `OD_LevelGeo` | Z ×2/3 | pilier structurel, couverture d'arène |
 | 15 | `SM_Module_Arch_800` | 400 × 1000 × 1200 (ouverture 800 L × 800 H) | bas centre | `OD_LevelGeo` | non | **portail de transition** entre 2 zones |
 | 16 | `SM_Module_Arch_1600` | 400 × 1800 × 2000 (ouverture 1600 × 1600) | bas centre | `OD_LevelGeo` | non | portail de Speed Space |
-| 17 | `SM_Module_Gate_Slide` | 400 × 1000 × 800 (**ouverture 800 L × 150 H**) | bas centre | `OD_LevelGeo` | non | **slide obligatoire** — la seule pièce qui force le slide |
+| 17 | `SM_Module_Gate_Slide` | 400 × 1000 × 800 (**ouverture 800 L × 140 H**) | bas centre | `OD_LevelGeo` | non | **slide obligatoire** — la seule pièce qui force le slide. ⚠️ **140, pas 150** : mesuré au J17 par traces verticales au ras du sol tous les 100 uu — l'ouverture est `Y 1200..2000` sur **140 uu** de hauteur libre. Sans effet sur la jouabilité, mais toute pièce calée sur 150 est fausse de 10 uu (`12_PIEGES §5.160`) |
 | 18 | `SM_Module_Tunnel_1600` | 1600 × 1000 × 800 (intérieur 800 L × 500 H) | coin | `OD_LevelGeo` | X ×2/3/4 | tunnel bas — tension, transition, compression avant un Speed Space |
 | 19 | `SM_Module_Block_200` | 200 × 200 × 200 | coin | `OD_LevelGeo` | non | obstacle **sur-slidable**, couverture d'arène. ⚠️ **PAS « sautable » depuis l'arrêt** : 200 uu > `h_saut` = **172 uu** (`§2.1`). On ne monte dessus qu'avec de l'élan ou depuis un appui. Corrigé le 2026-08-24 après mesure en niveau |
 | 20 | `SM_Module_Beam_1600` | 1600 × 200 × 200 | coin | `OD_LevelGeo` | X ×2/3 | poutre, garde-corps aérien, marquage de trajectoire |
