@@ -407,25 +407,50 @@ d'édition en masse apparaît. Ne pas la créer en J1.
 **Les courbes remplacent les `Lerp` en dur.** Elles sont éditables sans recompiler un BP :
 c'est le levier de tuning le plus rapide.
 
+> 💀 **Les `CF_*` sont créés ET remplis à la main par Louis**, comme les `E_*` et les `S_*`.
+> Constaté au J14 (`12_PIEGES §5.114`) : aucun toolset MCP n'a de factory de `CurveFloat`, et la
+> propriété `FloatCurve` de `UCurveFloat` n'est **pas** exposée à la réflexion — elle n'est donc
+> ni lisible ni écrivable par outil. Un agent peut au mieux **poser l'asset au bon chemin** par
+> `AssetTools.duplicate` (pour que la référence du Blueprint soit câblée tout de suite) et
+> **lister les clés à saisir** dans `07_TUNING`. Corollaire à ne pas oublier : un asset ainsi
+> dupliqué **porte les clés de sa source** tant que Louis ne les a pas remplacées — toujours
+> borner le résultat par un `Clamp` côté Blueprint.
+>
+> **État au 2026-08-22** : seul `CF_FOVBySpeed` existe (asset posé, **clés à saisir**,
+> `07_TUNING §16`). Les 6 autres n'existent pas encore.
+
 ---
 
 ## 6. Material Parameter Collection
 
 ### `MPC_Global` (`Art/Materials/`)
-| Paramètre | Type | Écrit par |
-|---|---|---|
-| `PlayerSpeed01` | Scalar | `BPC_MovementState` |
-| `StyleMultiplier01` | Scalar | `BPC_StyleMeter` |
-| `HeatRatio` | Scalar | `BPC_Heat` |
-| `OverheatActive` | Scalar | `BPC_Heat` |
-| `DamageFlash01` | Scalar | `BPC_Health` |
-| `DashFlash` | Scalar | `BPC_Dash` |
-| `DamageVignette` | Scalar | `BPC_Health` |
-| `WorldTint` | Vector | `BP_LevelManager` |
-| `SunDirection` | Vector | `BP_LightingRig` (depuis `PDA_WorldData`) |
-| `SunColor` | Vector | `BP_LightingRig` (depuis `PDA_WorldData`) |
-| `AmbientColor` | Vector | `BP_LightingRig` (depuis `PDA_WorldData`) |
-| `FogColor` | Vector | `BP_LightingRig` (depuis `PDA_WorldData`) |
+
+> ✅ **Créé le 2026-08-22 (J14)** — `Content/OVERDRIVE/Art/Materials/MPC_Global`.
+> **Les 12 paramètres existent**, dans l'ordre du tableau. Défauts : `07_TUNING §16`.
+> L'ordre est celui de sérialisation de la collection : **ne pas réordonner ni renommer** — un
+> `CollectionParameter` d'un matériau résout par **GUID**, mais l'éditeur ré-affecte le GUID sur
+> renommage et le matériau tombe alors en erreur de compilation.
+
+| Paramètre | Type | Écrit par | État J14 |
+|---|---|---|---|
+| `PlayerSpeed01` | Scalar | `BPC_MovementState` | ✅ **écrit** (timer 20 Hz) — **lu** par `PP_SpeedLines` |
+| `StyleMultiplier01` | Scalar | `BPC_StyleMeter` | ⏳ paramètre créé, aucun écrivain, aucun lecteur |
+| `HeatRatio` | Scalar | `BPC_Heat` | ✅ **écrit** (`CommitHeat`) — **lu** par `M_Weapon_Base` |
+| `OverheatActive` | Scalar | `BPC_Heat` | ✅ **écrit** (`CommitHeat`) — **lu** par `M_Weapon_Base` |
+| `DamageFlash01` | Scalar | `BPC_Health` | ⏳ créé, aucun écrivain — le flash de dégât du J14 est un **widget** (`SPEC_CAMERA_JUICE §9`) |
+| `DashFlash` | Scalar | `BPC_Dash` | ⏳ créé, aucun écrivain |
+| `DamageVignette` | Scalar | `BPC_Health` | ⏳ créé, aucun écrivain |
+| `WorldTint` | Vector | `BP_LevelManager` | ⏳ créé, aucun écrivain |
+| `SunDirection` | Vector | `BP_LightingRig` (depuis `PDA_WorldData`) | ⏳ créé, aucun écrivain |
+| `SunColor` | Vector | `BP_LightingRig` (depuis `PDA_WorldData`) | ⏳ créé, aucun écrivain |
+| `AmbientColor` | Vector | `BP_LightingRig` (depuis `PDA_WorldData`) | ⏳ créé, aucun écrivain |
+| `FogColor` | Vector | `BP_LightingRig` (depuis `PDA_WorldData`) | ⏳ créé, aucun écrivain |
+
+> ⚠️ **Un paramètre « créé mais que personne ne lit » est le piège `12_PIEGES §6.24`** — une clé de
+> tuning sans effet. Les 9 lignes `⏳` sont **assumées** : leur écrivain n'existe pas encore
+> (`BPC_StyleMeter`, `BP_LevelManager`, `BP_LightingRig`). Ce qui ne doit **jamais** se reproduire,
+> c'est de livrer un **écrivain** sans **lecteur** : c'est précisément ce que le J9 avait
+> volontairement refusé de faire pour `HeatRatio`, et que le J14 a soldé **des deux côtés**.
 
 ### Formule officielle de `PlayerSpeed01` (`11_ARBITRAGES D9`)
 

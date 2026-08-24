@@ -345,6 +345,14 @@ Masters à créer dans `Content/OVERDRIVE/Art/Materials/Master/` :
 Masters utilitaires : `M_Dev_Grid` (blockout, checker procédural, **Default Lit**), `PP_ToonPost` (§4),
 `PP_SpeedLines`, `DEC_LaserScorch`, `DEC_ShadowBlob` *(supprimé — l'ombre est réelle en v2)*.
 
+> **`DEC_LaserScorch` — livré au J14c** (`Content/OVERDRIVE/Art/Decals/`) : `MD_DeferredDecal` /
+> `BLEND_Translucent` / **Default Lit**, 31 expressions, **zéro texture**. Trou sombre + 6 fissures
+> radiales procédurales. Il écrit `BaseColor` (`OD_Navy_Ink`) et `Roughness` : sur une ville blanche
+> en plein jour, un décal doit **assombrir** — c'est la règle 3 de `SPEC_VFX §1.1` appliquée au décor.
+> Paramètres : `07_TUNING §16`. ⚠️ Substrate est actif sur ce projet : un décal ne peut être ni
+> `BLEND_Additive` ni `BLEND_Opaque`, sous peine de damier gris **sans erreur bloquante**
+> (`12_PIEGES §5.130`).
+
 > **`DissolveAmount` vit sur `M_Enemy`, et nulle part ailleurs** (`11_ARBITRAGES D5`). C'est le seul
 > mécanisme de mort d'un ennemi : jamais de ragdoll, jamais de Physics Asset. Piloté par une DMI sur
 > `BP_EnemyBase`, sur la durée `Death_DissolveDuration` (`07_TUNING §13`).
@@ -383,8 +391,43 @@ aucune normal map. Volontairement minimal — 6 expressions, 5 paramètres :
 | `BaseColor` | Vector | `01 - Surface` | `0.215861` gris neutre | `MP_BaseColor` (sortie RGB) |
 | `Metallic` | Scalar | `01 - Surface` | `0.0` | `MP_Metallic` |
 | `Roughness` | Scalar | `01 - Surface` | `0.7` | `MP_Roughness` |
-| `EmissiveColor` | Vector | `02 - Emissive` | `#FF1025` linéaire | `× EmissiveIntensity` → `MP_EmissiveColor` |
-| `EmissiveIntensity` | Scalar | `02 - Emissive` | `0.0` | idem |
+| `EmissiveColor` | Vector | `02 - Emissive` | `#FF1025` linéaire | **couleur de base de la chaîne de chaleur** (voir §6.4.3) |
+| `EmissiveIntensity` | Scalar | `02 - Emissive` | `0.0` | `× couleur de chaleur` → `MP_EmissiveColor` |
+
+> ⚠️ **« 6 expressions » n'est plus vrai depuis le J14 : le master en compte 18.** Les 12 ajoutées
+> forment la chaîne de chaleur de §6.4.3, et **trois** paramètres s'ajoutent aux cinq ci-dessus
+> (`HeatColor`, `OverheatColor`, `OverheatBlinkHz`). Le reste du matériau est inchangé.
+
+#### 6.4.3 Chaleur de l'arme — dette J9 soldée au J14 (2026-08-22)
+
+`SPEC_ART_DIRECTION §8.2` demande des bandes émissives *« pilotées par `MPC_Global.HeatRatio` : elles
+virent progressivement vers `OD_Amber_Heat` à l'approche de l'overheat, puis clignotent en
+`OD_Red_Danger` »*. C'est **implémenté dans le master**, sur la couleur **et sur elle seule** :
+
+```
+blink01   = ConstantBiasScale( sin( Time × OverheatBlinkHz ) )        // [−1,1] → [0,1]
+heatCol   = Lerp( EmissiveColor, HeatColor,     MPC.HeatRatio )       // rouge  → ambre
+finalCol  = Lerp( heatCol,       OverheatColor, blink01 × MPC.OverheatActive )
+MP_Emissive = finalCol × EmissiveIntensity
+```
+
+- **`HeatRatio = 0` ⇒ identité.** Les deux `Lerp` renvoient `EmissiveColor` : le rendu de l'arme au
+  repos est **exactement** celui d'avant le J14. Aucune régression possible sur l'existant.
+- **`OverheatActive` est un booléen encodé en float** (`0.0` / `1.0`) : il **porte** le clignotement
+  au lieu de le déclencher par une branche. Hors overheat, `blink01 × 0 = 0`, la sinusoïde ne coûte
+  rien de visible et le second `Lerp` est neutre.
+- **Aucune montée d'`EmissiveIntensity`**, volontairement — `SPEC_CAMERA_JUICE §7` : sur un monde
+  éclairé, un émissif qui monte se **délave** au lieu de briller.
+- Valeurs et curseurs : `07_TUNING §16`, section « Chaleur de l'arme ».
+- Écrivain : `BPC_Heat.CommitHeat` → `PushHeatToMPC()` (2 `SetScalarParameterValue`), posé
+  **juste après `PushToHeatBar`**, sur la même chaîne d'exec et sans branche.
+  **Les deux moitiés existent** — c'est la condition que le J9 avait posée pour ne pas livrer une clé
+  que personne ne lit (`12_PIEGES §6.24`, `04_ROADMAP` J9).
+
+> ❌ **Non vérifié : l'aspect.** La montée ambre et le clignotement rouge n'ont pas été vus (aucun
+> outil ne rend la vue de jeu, `12_PIEGES §5.117`). Ce qui **est** vérifié : le matériau compile, il
+> dépend de `MPC_Global`, et son `CollectionParameter` résout bien le paramètre nommé (sonde à nom
+> bidon → échec de compilation explicite ; nom correct → compilation propre).
 
 **Instances : `Content/OVERDRIVE/Art/Materials/Instances/`**, assignées aux 4 slots de
 `SM_Weapon_LaserPistol` dans cet ordre.

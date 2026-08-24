@@ -534,6 +534,10 @@ détente sur des murs paie en style — pas en temps d'attente. Si la jauge ne m
 | `Melee_Knockback` | **2700** | uu/s | **VALIDÉ** | **norme purement HORIZONTALE** (`D63`). ⚠️ **Ne pas lire cette valeur comme « la force »** : la portée dépend d'elle **et** de `Knockback_AirDrag`. À `k = 2.5` il fallait 5500 pour 1720 uu ; à `k = 0.6` il suffit de **2700 pour 2342 uu**. La chute du nombre est une baisse de la traînée, pas de la force (`D65`) |
 | `Melee_KnockbackUp` | **600** | uu/s | **VALIDÉ** | **plancher vertical**, appliqué quelle que soit la visée. 300 → 600 au `D65` : à 300 l'apex faisait 46 uu, l'arc était **invisible** et l'éjection rasait le sol. À 600 : `t_air = 1.22 s`, apex **184 uu**. C'est aussi lui qui fixe le temps de vol, donc la cible de `1/Knockback_AirDrag` |
 | `Melee_KnockbackPitchBoost` | 500 | uu/s | **VALIDÉ** | **`D64`** — vertical **ajouté** proportionnellement à `sin(pitch de visée)`, borné à `[0°, 90°]` : viser à plat n'ajoute rien, viser le zénith ajoute la clé entière. C'est le curseur de *« il rase un peu trop le sol quand on vise haut »*. **Il ne retire jamais rien à l'horizontale** — les deux axes sont indépendants, c'est ce qui empêche `D63` de revenir. Visée pleine hauteur : `Z = 800 uu/s`, apex **326 uu**, vol 1.63 s (contre 4900 uu avant `D63`) |
+| `Melee_KnockbackSpeedInfluence` | **1.0** | — | **[À CALIBRER] — ajoutée au J14d (`D74`)** | Dosage du knockback **par la vitesse du joueur**. `0` = **retour arrière exact**, comportement `D65` bit-à-bit (démonstration dans `SPEC_COMBAT §7.2`) · `1` = pleine proportionnalité (le multiplicateur suit `HSpeed / SpeedRef`) · `0.5` = demi-effet. **C'est le seul curseur à toucher en premier** si l'effet est trop fort ou trop faible |
+| `Melee_KnockbackSpeedRef` | **2000** | uu/s | **[À CALIBRER] — ajoutée au J14d (`D74`)** | Vitesse **pivot** : celle à laquelle le multiplicateur vaut **exactement 1**, donc celle à laquelle le ressenti validé aux 4 playtests de `D61`→`D65` est **strictement inchangé**, quelle que soit l'influence. Calée sur la **croisière réelle mesurée** — Louis, 2026-08-23 : *« en moyenne j'ai l'impression de tourner aux alentours des 1900 2300 »*. **Doit rester > 0** (à 0, `SafeDivide` rend 0 et le multiplicateur tombe à `1 − Influence`) |
+| `Melee_KnockbackSpeedMultMin` | **0.5** | — | **[À CALIBRER] — ajoutée au J14d (`D74`)** | Plancher du multiplicateur. Empêche qu'un joueur **à l'arrêt** annule le knockback. **Doit rester ≤ 1**, sinon `Influence = 0` cesse d'être neutre |
+| `Melee_KnockbackSpeedMultMax` | **1.6** | — | **[À CALIBRER] — ajoutée au J14d (`D74`)** | Plafond du multiplicateur, atteint dès **3200 uu/s**. Empêche qu'un pic de dash à 5000 envoie l'ennemi hors du niveau. **Doit rester ≥ 1**, même raison. ⚠️ **C'est lui qui borne la portée maximale** : à 1.6 la norme plafonne à `2700 × 1.6 = 4320 uu/s`, soit ~3735 uu de portée à visée plate |
 | `Melee_HitStop` | 0.06 | s | À CALIBRER | time dilation 0.05 |
 | `WallSlam_MinImpactSpeed` | **700** | uu/s | **VALIDÉ** | seuil de dégâts muraux. 1500 → 900 (`D61`) → **700** (`D65`) : il doit rester **sous la vitesse de fin de vol la plus basse** (702 uu/s au zénith), sinon le slam cesse silencieusement de fonctionner en fin de trajectoire de lob. Contrôle : `Melee_Knockback × e^(−AirDrag × t_air_max)` |
 | `WallSlam_Damage` | 200 | pv | À CALIBRER | **tue tout sauf le Tank** |
@@ -544,6 +548,42 @@ détente sur des murs paie en style — pas en temps d'attente. Si la jauge ne m
 
 > **Précision** : `WallSlam_Damage` est le **plafond**, `WallSlam_DamagePerSpeed` la **pente**.
 > Formule : `Damage = Min(WallSlam_Damage, ImpactSpeed × WallSlam_DamagePerSpeed)`.
+
+> ### `D74` — le knockback est proportionnel à la vitesse du joueur (J14d, 2026-08-23)
+>
+> Demande de Louis : *« quand on pousse un ennemi il soit propulsé proportionnellement à ma speed,
+> genre si on le pousse à 1500 uu/s il part beaucoup moins loin qu'à 3000 »*.
+> Formule complète et démonstration de non-régression : **`SPEC_COMBAT §7.2`**.
+>
+> **Seule la norme HORIZONTALE est multipliée.** `Melee_KnockbackUp` et le `Lift` de `D64` ne sont
+> **pas** touchés — c'est ce qui garantit que `t_air` est inchangé, donc que la règle
+> **`1/Knockback_AirDrag ≥ t_air`** posée par `D65` tient **par construction** et non par recalibrage.
+>
+> Table du multiplicateur aux valeurs livrées (`Influence = 1`, `Ref = 2000`, bornes `[0.5 ; 1.6]`) —
+> portée calculée à visée plate (`t_air = 1.22 s`, `AirDrag = 0.6`, `d = v₀/k × (1 − e^(−k·t_air))`) :
+>
+> | `HSpeed` joueur | Multiplicateur | Norme (uu/s) | Portée (uu) |
+> |---|---|---|---|
+> | 0 (arrêt) | **0.50** (plancher) | 1350 | 1168 |
+> | 1500 | 0.75 | 2025 | 1752 |
+> | 1900 (bas de croisière) | 0.95 | 2565 | 2219 |
+> | **2000 (`SpeedRef`)** | **1.00** | **2700** | **2336** ← ressenti `D65` **inchangé** |
+> | 2300 (haut de croisière) | 1.15 | 3105 | 2687 |
+> | 3000 | 1.50 | 4050 | 3503 |
+> | ≥ 3200 | **1.60** (plafond) | 4320 | 3737 |
+>
+> La demande littérale de Louis est satisfaite : **1500 → 1752 uu contre 3000 → 3503 uu**, soit
+> exactement le **double** de portée.
+>
+> ⚠️ **Conséquence signalée, pas masquée — le seuil de wall slam suit le multiplicateur.**
+> La vitesse d'impact en **fin** de vol vaut `Norme × e^(−AirDrag × t_air)`. À visée plate :
+> `Mult = 1.0` → 1299 uu/s · `Mult = 1.6` → 2078 uu/s · **`Mult = 0.5` → 649 uu/s, soit sous
+> `WallSlam_MinImpactSpeed` (700)**. Autrement dit : pousser un ennemi **à l'arrêt** contre un mur
+> situé à portée **maximale** ne fera plus de dégâts de slam. Les murs à portée courte ou moyenne ne
+> sont pas concernés (la vitesse y est bien plus haute). **C'est cohérent avec le design — une
+> poussée molle ne doit pas écraser — mais c'est un changement de comportement : à valider en jeu.**
+> Curseur si le cas gêne : remonter `Melee_KnockbackSpeedMultMin` de `0.5` à `0.6`
+> (→ 779 uu/s, au-dessus du seuil).
 
 > **Où vivent ces clés — J11, 2026-08-21.** Le melee n'a **pas** de DataAsset, et n'en a jamais eu
 > dans `08_DATA_SCHEMAS`. Les 8 clés `Melee_*` sont des variables `Instance Editable` catégorie
@@ -1066,6 +1106,7 @@ Modificateurs de gameplay (Rare/Epic uniquement) : `Dash Recharge on Kill` (−0
 | `FOV_MaxAdditive` | +25 | ° | À CALIBRER |
 | `FOV_SpeedForMax` | 4000 | uu/s | À CALIBRER |
 | `FOV_InterpSpeed` | 6 | /s | À CALIBRER |
+| `FOV_InterpDownScale` | 0.5 | — | **À CALIBRER — ajoutée au J14.** `SPEC_CAMERA_JUICE §2.2` demandait une interp **asymétrique** (« descente : `FOV_InterpSpeed × 0.5` ») sans nommer de clé : la valeur n'était donc écrite nulle part. Multiplicateur appliqué à `FOV_InterpSpeed` **quand le FOV se referme**. À `1.0` l'asymétrie disparaît ; en dessous de `0.3` la fermeture devient si lente qu'elle se lit comme un bug |
 | `CameraTilt_Strafe` | 2.5 | ° | À CALIBRER |
 | `CameraTilt_InterpSpeed` | 8 | /s | À CALIBRER |
 | `CameraRoll_ClampMax` | 15 | ° | À CALIBRER — plafond dur du roulis caméra, toutes sources cumulées (strafe + wall ride) |
@@ -1077,8 +1118,8 @@ Modificateurs de gameplay (Rare/Epic uniquement) : `Dash Recharge on Kill` (−0
 | `Shake_WallSlam` | 0.7 | scale | À CALIBRER |
 | `HitStop_MinInterval` | 0.25 | s | À CALIBRER — anti-empilement |
 | `DamageIndicator_FadeTime` | 1.0 | s | À CALIBRER |
-| `SpeedLines_StartSpeed` | 2500 | uu/s | À CALIBRER |
-| `SpeedLines_FullSpeed` | 5000 | uu/s | À CALIBRER |
+| `SpeedLines_StartSpeed` | **1900** | uu/s | **[À CALIBRER] — recalibrée au J14d** (ancienne valeur : `2500`) — seuil d'apparition des traits. Calé sur le **bas de la croisière réelle** mesurée par Louis (1900–2300). À 2500 l'effet était à **zéro** pendant toute la conduite normale : `12_PIEGES §6.24` — une clé parfaitement écrite qui ne pilote rien |
+| `SpeedLines_FullSpeed` | **3000** | uu/s | **[À CALIBRER] — recalibrée au J14d** (ancienne valeur : `5000`) — vitesse d'opacité maximale. 5000 n'était atteint par **aucune** trajectoire : sortie de wall ride et dash plafonnent vers 4000–4500. À 3000, le haut de croisière (2300) donne déjà `PlayerSpeed01 = 0.36` et un pic de dash sature |
 | `ChromaticAberration_MaxAtFullSpeed` | 1.5 | — | À CALIBRER |
 | `HitStop_Headshot` | 0.05 | s | À CALIBRER |
 | `HitStop_TimeDilation` | 0.05 | — | À CALIBRER |
@@ -1094,6 +1135,131 @@ Modificateurs de gameplay (Rare/Epic uniquement) : `Dash Recharge on Kill` (−0
 > composant lui-même, parce que c'est sa politique de cadence à lui. Le melee du J11 passera
 > `Melee_HitStop` (§12) au même service, avec la priorité 20.
 
+### FOV dynamique — `BP_PlayerCameraManager` + `CF_FOVBySpeed` (J14)
+
+`Content/OVERDRIVE/Player/Blueprints/BP_PlayerCameraManager` — parent `PlayerCameraManager`,
+**propriétaire unique du FOV** (`D73`, `SPEC_CAMERA_JUICE §2.1`). Branché par
+`PC_Overdrive.PlayerCameraManagerClass`.
+
+Les clés du tableau ci-dessus deviennent des variables `Instance Editable` sur ce Blueprint.
+⚠️ **Nommées sans underscore**, volontairement (`12_PIEGES §5.71` / `§5.110`) — le nom de la clé
+et le nom de la variable ne sont donc pas identiques. Correspondance, une fois pour toutes :
+
+| Clé de tuning | Variable BP | Catégorie | Valeur posée sur le CDO |
+|---|---|---|---|
+| `FOV_Base` | `PlayerFOV` | `Camera\|FOV` | **100** |
+| `FOV_MaxAdditive` | `FOVMaxAdditive` | `Camera\|FOV` | **25** |
+| `FOV_InterpSpeed` | `FOVInterpSpeed` | `Camera\|FOV` | **6** |
+| `FOV_InterpDownScale` | `FOVInterpDownScale` | `Camera\|FOV` | **0.5** |
+| (l'asset courbe) | `FOVBySpeedCurve` | `Camera\|FOV` | `CF_FOVBySpeed` |
+
+> ⚠️ **`PlayerFOV` n'est PAS encore lu depuis `SG_Settings`** (qui n'existe pas, J24).
+> `FOV_Base` sert de **valeur par défaut**, comme `SPEC_CAMERA_JUICE §2.1` l'autorise explicitement.
+> Le jour où `SG_Settings` arrive, c'est **cette variable** qu'il écrit (dispatcher
+> `OnSettingsApplied`) — rien d'autre ne change dans le camera manager.
+
+Deux variables d'état, **non** `Instance Editable`, catégorie `Camera|State` : `SpeedAdditive` et
+`DashAdditive`. Elles sont lisibles en PIE et ce sont **les deux seules sondes utiles** si le FOV
+se comporte mal (cf. checklist du journal J14).
+
+**`Content/OVERDRIVE/Data/Curves/CF_FOVBySpeed`** — domaine `uu/s` → image `°` additifs.
+
+#### 🖐️ Table à saisir À LA MAIN — recalibrée au J14d (2026-08-23)
+
+| Clé de courbe | Time (`uu/s`) | Value (`°`) | Ancienne table (J14) | Source |
+|---|---|---|---|---|
+| 1 | **0** | **0** | `0 → 0` (inchangée) | `SPEC_CAMERA_JUICE §2.2` |
+| 2 | **1800** | **0** | `1500 → 0` | bas de la **croisière réelle** de Louis (1900–2300) |
+| 3 | **3000** | **25** | `4000 → 25` | `FOV_MaxAdditive` atteint à une vitesse **réellement atteinte** |
+
+Tangentes **aplaties** (`Auto` / `Flat`) sur les trois clés : la montée se fait entièrement entre
+**1800 et 3000**. Au-delà de 3000 la courbe plafonne (dernière clé) ; le `Clamp(0, FOVMaxAdditive)`
+du Blueprint reste la **ceinture de sécurité** — il borne aussi toute erreur de saisie.
+
+**Pourquoi ce déplacement.** Louis, manche en main le 2026-08-23 : *« 3000 uu/s c'est vraiment
+beaucoup, en moyenne j'ai l'impression de tourner aux alentours des 1900 2300 »*. L'ancienne table
+plaçait le **plein effet** à 4000 uu/s, une vitesse que seuls un dash ou une sortie de wall ride
+atteignent. Le FOV ne bougeait donc quasiment pas pendant la conduite normale, et n'atteignait
+jamais son maximum. Gain principal, en tangentes aplaties (≈ `smoothstep`) :
+
+| `HSpeed` | Ancienne table (1500→4000) | **Nouvelle table (1800→3000)** |
+|---|---|---|
+| 1900 | 1.7° | 0.5° |
+| 2100 | 3.6° | 3.9° |
+| 2300 | 6.0° | **9.4°** |
+| 3000 | 16.2° | **25° (plein)** |
+| 4000 (dash) | 25° | 25° (plafond) |
+
+Autrement dit : **la croisière basse reste calme** (le FOV ne « respire » pas pour rien), le haut de
+croisière gagne +56 %, et **un pic à 3000 donne enfin le plein effet** au lieu des deux tiers.
+
+> 💀 **Ces trois clés sont saisies à la MAIN par Louis.** Aucun outil MCP ne crée un `CurveFloat`
+> ni n'écrit ses clés : la propriété `FloatCurve` de `UCurveFloat` n'est pas exposée à la réflexion
+> (`12_PIEGES §5.114`). **Aucune tentative d'écriture n'a été faite au J14d** — la consigne était
+> explicite. Corollaire : **je ne peux pas non plus RELIRE la courbe**, donc je ne peux pas certifier
+> quelles clés elle porte aujourd'hui. Si le FOV ne suit pas la table ci-dessus après saisie, la
+> première hypothèse reste les **clés résiduelles de `ContentIntroCurve`** (l'asset est né d'une
+> duplication) — signature : un additif **non nul à vitesse nulle** (0.59° mesuré le 2026-08-22).
+
+### Forme de l'asset `CS_TakeDamage` (J14)
+
+> ⚠️ **Contradiction de doc signalée, pas contournée.** L'en-tête de `SPEC_CAMERA_JUICE` affirme que
+> « toutes les valeurs numériques renvoient à `07_TUNING §16` par nom de clé », mais son **§5** porte
+> lui-même un tableau chiffré d'amplitudes. Les deux sources existaient donc en parallèle.
+> **Arbitrage retenu au J14** : le tableau de `SPEC_CAMERA_JUICE §5` reste la *source d'intention*
+> (la « forme » du shake), et **les clés ci-dessous sont la source de vérité de l'asset réellement
+> créé**. Elles sont écrites sur le CDO de `CS_TakeDamage`, pas dans un graphe. Toute modification
+> se fait ici **et** dans `SPEC_CAMERA_JUICE §5`.
+
+`Content/OVERDRIVE/Player/Blueprints/Shakes/CS_TakeDamage` — parent `LegacyCameraShake`.
+L'asset définit la **forme**, `Shake_TakeDamage` (0.8, ci-dessus) définit l'**intensité** au moment du
+`StartCameraShake(Class, Scale)`.
+
+| Clé (propriété du CDO) | Valeur | Unité | Statut | Note |
+|---|---|---|---|---|
+| `oscillationDuration` | 0.30 | s | **À CALIBRER** | `SPEC_CAMERA_JUICE §5` |
+| `oscillationBlendOutTime` | 0.18 | s | **À CALIBRER** | `SPEC_CAMERA_JUICE §5` |
+| `oscillationBlendInTime` | **0.0** | s | **À CALIBRER** | ⚠️ **Absente de la spec — décidée au J14.** Un dégât est un événement *subi* : il doit frapper à pleine amplitude à la frame 0. Un blend-in non nul transformerait le coup en « montée », ce qui se lit comme une secousse d'ambiance, pas comme un impact. |
+| `rotOscillation.pitch` | amp **1.6** / freq **12** | ° / Hz | **À CALIBRER** | `SPEC_CAMERA_JUICE §5` |
+| `rotOscillation.yaw` | amp **1.2** / freq **10** | ° / Hz | **À CALIBRER** | id. |
+| `rotOscillation.roll` | amp **1.0** / freq **8** | ° / Hz | **À CALIBRER** | id. |
+| `locOscillation.x` | amp **4** / freq **12** | uu / Hz | **À CALIBRER** | Amplitude de `§5`. ⚠️ **Les fréquences de translation sont absentes de la spec — décidées au J14** : recopiées sur les fréquences de rotation du même rang (X↔Pitch, Y↔Yaw, Z↔Roll) pour que translation et rotation battent en phase. Des fréquences désynchronisées donnent une bouillie, pas un impact. |
+| `locOscillation.y` | amp **4** / freq **10** | uu / Hz | **À CALIBRER** | id. |
+| `locOscillation.z` | amp **3** / freq **8** | uu / Hz | **À CALIBRER** | id. |
+| `fOVOscillation` | amp **0** / freq **0** | — | **FIXE** | **Le shake ne touche JAMAIS au FOV** : `SPEC_CAMERA_JUICE §2.1` impose qu'un seul endroit écrive le FOV. Posé explicitement à 0 pour que ce soit une décision lisible et pas un défaut. |
+| `waveform` (tous les oscillateurs) | `PerlinNoise` | — | **FIXE** | `SPEC_CAMERA_JUICE §5` : Perlin, « moins mécanique » qu'un sinus. |
+| `initialOffset` (tous) | `EOO_OffsetRandom` | — | **À CALIBRER** | Défaut moteur conservé : deux coups consécutifs ne produisent pas la même secousse. |
+| `bSingleInstance` | **`true`** | — | **À CALIBRER** | ⚠️ **Décidé au J14, en remplacement provisoire d'une règle de spec non implémentable aujourd'hui.** `SPEC_CAMERA_JUICE §5` confie l'anti-cumul à `BP_PlayerCameraManager` (variable `ActiveShake_Damage` + `StopCameraShake`) — **ce Blueprint n'existe pas encore** (planifié au J14, ligne « camera tilt / shakes »). `bSingleInstance = true` obtient exactement le comportement voulu pour la catégorie `Damage`, qui ne compte qu'un seul shake : un second dégât **redémarre** la secousse au lieu de l'empiler. **À retirer** le jour où le camera manager prend le relais, sinon deux mécanismes d'anti-cumul cohabiteront. |
+| `PlaySpace` (pin du nœud) | `CameraLocal` | — | **À CALIBRER** | Défaut du nœud, conservé : la secousse est relative à la vue, donc identique quel que soit le cap du joueur. |
+
+### Flash écran de dégât — `WBP_DamageFlash` (J14)
+
+> ⚠️ **Déviation de `SPEC_CAMERA_JUICE §9` assumée et documentée** : la spec décrit un post-process en
+> blend `Multiply`. Le J14 livre un **widget UMG plein écran** — cf. l'encadré ajouté dans
+> `SPEC_CAMERA_JUICE §9`. Le fondu est piloté par le `Tick` du widget, patron **`D66`** déjà retenu
+> pour `WBP_Hitmarker`.
+
+Variables `Instance Editable` sur `WBP_DamageFlash`, catégorie `Feedback|DamageFlash`.
+⚠️ **Nommées sans underscore**, volontairement (`12_PIEGES §5.71` / `§5.110`).
+
+| Clé | Valeur | Unité | Statut | Note |
+|---|---|---|---|---|
+| `DamageFlashAlpha` | 0.25 | ratio 0–1 | **À CALIBRER** | `SPEC_CAMERA_JUICE §9`. Opacité **maximale** du voile. C'est le premier curseur à bouger si l'effet est trop discret ou trop agressif. |
+| `DamageFlashHoldTime` | 0.08 | s | **À CALIBRER** | `SPEC_CAMERA_JUICE §9`. Palier à pleine opacité. |
+| `DamageFlashFadeTime` | 0.15 | s | **À CALIBRER** | `SPEC_CAMERA_JUICE §9`. Fondu de sortie, **linéaire**. Durée totale du flash = `Hold + Fade` = **0.23 s**. |
+| `DamageFlashColor` | `(0.577580, 0.012983, 0.027321, 1.0)` | LinearColor | **À CALIBRER** | `OD_Red_Danger` `#C81E2E`, **valeur linéaire** — conversion sRGB→linéaire obligatoire, `12_PIEGES §5.31`. Sa **luminance linéaire est 0.134** : composée en alpha blend, elle **assombrit** tout ce qui est plus clair qu'elle, c'est-à-dire la quasi-totalité d'une ville blanche en plein jour (`SPEC_CAMERA_JUICE §7.1`). Ne jamais l'éclaircir vers le rose : au-dessus de ~0.30 de luminance l'effet cesserait d'assombrir. |
+| `DamageFlash_ZOrder` | **−10** | — | **À CALIBRER** | Sur `PC_Overdrive`, catégorie `Feedback`, à côté de `Crosshair_ZOrder` (10) et `Hitmarker_ZOrder` (20). ⚠️ **Négatif volontairement** : le flash doit passer **sous tout le HUD**, pour imiter fidèlement le post-process qu'il remplace — un blendable teinte la scène 3D, jamais les widgets composés par-dessus. Le HUD reste donc parfaitement lisible pendant le flash (priorité n°1 de `SPEC_CAMERA_JUICE §1`). |
+
+Formule appliquée dans le `Tick` du widget (aucune valeur en dur, aucun `select`) :
+
+```
+RenderOpacity = DamageFlashAlpha × Clamp( ( (Hold + Fade) − Elapsed ) / Fade , 0 , 1 )
+```
+
+Tant que `Elapsed < Hold`, le quotient dépasse 1 et le `Clamp` produit le **palier** ; ensuite il
+descend linéairement jusqu'à 0. **Le palier n'est donc pas une branche de code** — c'est le clamp qui
+le fabrique, ce qui supprime le `Branch` que la version naïve aurait demandé.
+
 ### Audio du joueur — `BPC_PlayerAudio` (J11)
 
 | Clé | Valeur | Unité | Statut | Note |
@@ -1105,6 +1271,63 @@ Modificateurs de gameplay (Rare/Epic uniquement) : `Dash Recharge on Kill` (−0
 > tranche déjà lourd/léger et le diffuse dans `OnLandedSpeed(ImpactSpeed, bWasHardImpact)` :
 > l'audio consomme ce booléen. Un second seuil ici créerait **deux vérités concurrentes** sur la
 > même question — c'est exactement ce que R3 existe pour empêcher.
+
+### Boucles audio et vent — `BPC_PlayerAudio` (J14e)
+
+Toutes `Instance Editable`, catégorie `Audio|Tuning`.
+⚠️ **Nommées sans underscore**, volontairement (`12_PIEGES §5.71` / `§5.110`) — contrairement aux
+deux clés du J11 ci-dessus, qui gardent le leur. Nom de clé = nom de variable ici.
+
+| Clé | Valeur | Unité | Statut | Note |
+|---|---|---|---|---|
+| `AudioWindStartSpeed` | **1800** | uu/s | **À CALIBRER** | Vitesse à laquelle le vent commence à monter. **Calée sur le bas de la croisière réelle mesurée par Louis (1900–2300)**, exactement comme `SpeedLines_StartSpeed`. ⚠️ La valeur « naturelle » aurait été 2500 (l'ancien seuil des speed lines) : à 2500 le vent **ne s'entendrait jamais monter** pendant la conduite normale — `12_PIEGES §6.24`, une clé parfaitement écrite qui ne pilote rien |
+| `AudioWindFullSpeed` | **3000** | uu/s | **À CALIBRER** | Vitesse du vent à plein volume. `Speed_HardCap` (5000) et même 4000 ne sont atteints que par un dash ou une sortie de wall ride : le plein effet y serait un accident, pas une sensation |
+| `AudioWindVolumeMin` | 0.05 | ratio | **À CALIBRER** | Volume de la couche basse **à l'arrêt**. `SPEC_AUDIO §5` demande −40 dB ; 0.05 ≈ −26 dB, plus audible. Baisser si le vent « souffle pour rien » quand on marche |
+| `AudioWindVolumeMax` | 1.0 | ratio | **À CALIBRER** | Volume de la couche basse à `AudioWindFullSpeed` |
+| `AudioWindHighVolumeMax` | 0.6 | ratio | **À CALIBRER** | Volume max de la couche 3–6 kHz (`S_Wind_Loop_02`). Elle suit **`Wind01²`**, pas `Wind01` : elle n'apparaît donc que dans le haut du registre, ce qui est le rôle que `SPEC_AUDIO §4.2` lui donne (« active seulement au-dessus de `SpeedLines_StartSpeed` normalisé »). À `Wind01 = 0.5` elle ne vaut que 25 % de son maximum |
+| `AudioLoopFadeIn` | 0.08 | s | **À CALIBRER** | Fondu d'entrée de `S_Slide_Loop` et `S_WallRide_Loop`. Court : un slide dure ~0.6 s, un fondu de 0.3 s mangerait la moitié du son |
+| `AudioLoopFadeOut` | 0.15 | s | **À CALIBRER** | Fondu de sortie des deux mêmes. Plus long que l'entrée : une coupure nette de boucle s'entend comme un bug |
+| `AudioSlideLoopVolume` | 1.0 | ratio | **À CALIBRER** | Multiplié par `Audio_MovementVolume` |
+| `AudioWallRideLoopVolume` | 1.0 | ratio | **À CALIBRER** | idem |
+
+**Formules effectivement câblées dans `UpdateWind(Speed)`** (aucune valeur en dur, aucun opérateur
+arithmétique — `12_PIEGES §5.134`) :
+
+```
+Wind01   = MapRangeClamped(Speed, AudioWindStartSpeed, AudioWindFullSpeed, 0, 1)
+VolBasse = Lerp(0, Lerp(AudioWindVolumeMin, AudioWindVolumeMax, Wind01), Audio_MovementVolume)
+VolHaute = Lerp(0, Lerp(0, AudioWindHighVolumeMax, Lerp(0, Wind01, Wind01)), Audio_MovementVolume)
+```
+
+`Lerp(0, X, α)` **est** la multiplication `X × α` (`UKismetMathLibrary::Lerp` n'est pas clampé,
+tranché par la source au J14d) ; `Lerp(0, Wind01, Wind01)` est donc `Wind01²`.
+
+**Le vent est alimenté par le dispatcher `OnSpeedChanged` de `BPC_MovementState`, pas par un timer
+neuf.** Conséquence voulue : **`BPC_MovementState` n'a reçu aucune modification** (même vertu qu'au
+J11). `SPEC_AUDIO §5` décrit un `SetFloatParameter` à 20 Hz sur `MS_Wind_Speed` — ce MetaSound
+n'existe pas, et `OnSpeedChanged` ne diffuse que si la vitesse a bougé de plus de
+`SpeedBroadcastMinDelta` (1 uu/s), ce qui est **strictement mieux** qu'un timer : zéro appel quand
+la vitesse est stable, et une résolution meilleure que 20 Hz quand elle change.
+
+| Valeurs de référence de la courbe du vent | `HSpeed` | `Wind01` | couche basse | couche haute |
+|---|---|---|---|---|
+| arrêt | 0 | 0.00 | 0.050 | 0.000 |
+| croisière basse | 1900 | 0.08 | 0.129 | 0.004 |
+| croisière haute | 2300 | 0.42 | 0.446 | 0.104 |
+| plein effet | 3000 | 1.00 | 1.000 | 0.600 |
+| pic de dash | 4000+ | 1.00 (plafond) | 1.000 | 0.600 |
+
+### Recharge du dash — dispatcher `OnDashRecharged` (J14e)
+
+`BPC_Dash` expose un **second dispatcher**, sans paramètre, émis dans `UpdateCharges` **au moment
+exact où une charge est rendue**. Il ne porte aucune valeur de tuning : la cadence est déjà celle de
+`Dash_Cooldown` (§8). C'est ce que `SPEC_AUDIO §2.1` appelle « fin de `Dash_Cooldown` ».
+
+⚠️ **Le `Branch` qui l'émet est placé AVANT les deux `Set` de `UpdateCharges`, et ce n'est pas un
+détail de style** : sa condition est la sortie d'une chaîne de nœuds **purs** qui lisent
+`DashCharges` et `ChargeTimer`. Placé après les `Set`, il aurait relu les valeurs **neuves**
+(`ChargeTimer` remis à `Dash_Cooldown`), la condition aurait été toujours fausse et le son ne serait
+jamais parti — `12_PIEGES §2.3b`, sans une seule erreur de compilation.
 
 ### Hitmarker — `WBP_Hitmarker` (J10bis)
 
@@ -1193,7 +1416,7 @@ la ligne de debug muzzle → point d'impact est le seul retour visuel du tir.
 | `LaserDebug_GlowAlphaMult` | 0.3 | ratio 0–1 | **À CALIBRER** | `BP_LaserWeapon.DebugGlowAlphaMult`. Alpha du **halo** = `alpha du cœur × ce facteur`. |
 | `LaserDebug_DrawLifetime` | 0.05 | s | **À CALIBRER** | `BP_LaserWeapon.DebugDrawLifetime`. **Durée de vie d'un segment dessiné** — à ne pas confondre avec `LaserDebug_BeamDuration`, qui est la durée du *faisceau*. Le faisceau étant redessiné chaque frame, il suffit que cette valeur soit **franchement supérieure à une frame**. Elle valait `DeltaSeconds` (~0.017 s) au premier jet et **plus aucun rayon n'était visible** : un segment dont la durée de vie est de l'ordre de la frame peut être expiré par le line batcher avant d'être rendu. Ne jamais la remettre à `DeltaSeconds`, ni à 0 (0 retombe sur 1 s → traînées fantômes, `12_PIEGES §6.18`). |
 | `LaserDebug_LineThickness` | 2.0 | px | **À CALIBRER** | `BP_LaserWeapon.DebugLineThickness` |
-| `LaserDebug_LineColor` | `(0.910, 0.200, 0.431, 1.0)` | LinearColor | **À CALIBRER** | `OD_Magenta_Player` `#E8336E`. **Le canal alpha de cette clé est ignoré** : il est recalculé chaque frame à `sqrt(BeamTimeRemaining / LaserDebug_BeamDuration)`. **R/G/B ne bougent jamais** — cœur et halo partagent exactement la même teinte, seul l'alpha les distingue. Ne pas éclaircir le halo vers le blanc : sur un monde `OD_White_Structure` en plein jour il se délaverait (`SPEC_COMBAT §3.2`). |
+| `LaserDebug_LineColor` | **`(0.806952, 0.033105, 0.155926, 1.0)`** *(était `(0.910, 0.200, 0.431, 1.0)`)* | LinearColor | **[À CALIBRER] — réalignée au J14f** | `OD_Magenta_Player` `#E8336E`. **Porteur réel : `BP_LaserWeapon.BeamColor`**, poussé dans `NS_LaserBeam.User.BeamColor` à chaque tir. ⚠️ **Valeur changée au J14f** : l'ancienne était le HEX ÷ 255, pas la conversion sRGB→linéaire qu'impose `PALETTE.md §8` — deux vérités concurrentes, interdites par R3. Retour arrière trivial : recoller l'ancienne valeur sur le CDO, le `…_CAT` et le User Param. **Le canal alpha de cette clé est ignoré** : il est recalculé chaque frame à `sqrt(BeamTimeRemaining / LaserDebug_BeamDuration)`. **R/G/B ne bougent jamais** — cœur et halo partagent exactement la même teinte, seul l'alpha les distingue. Ne pas éclaircir le halo vers le blanc : sur un monde `OD_White_Structure` en plein jour il se délaverait (`SPEC_COMBAT §3.2`). |
 | ~~`LaserDebug_LineDuration`~~ | ~~0.06~~ | s | **REMPLACÉE** (J8, correctif game feel) | La variable `DebugLineDuration` a été **supprimée** de `BP_LaserWeapon`. Elle dessinait **une** ligne figée en espace monde : à 3000 uu/s le canon s'éloignait pendant que la ligne restait sur place, exactement `SPEC_COMBAT §13` piège 10. Remplacée par `LaserDebug_BeamDuration`. |
 
 > **Comment le faisceau est dessiné (J8bis, 2ᵉ correctif — accroche puis décrochage).**
@@ -1243,7 +1466,7 @@ Sans ce retour, un tir sur une cible est **totalement muet** tant que `SpawnHitF
 | `TargetDebug_HitSphereDuration` | 0.25 | s | **À CALIBRER** | `BP_TargetDummy.DebugHitSphereDuration`. ⚠️ **Ne jamais mettre 0** : `Duration <= 0` sur un `Draw Debug *` ne veut pas dire « une frame », le moteur retombe sur `ULineBatchComponent::DefaultLifeTime = 1.0 s` (`12_PIEGES §6.18`). À 5.5 tirs/s (`Laser_FireCooldown` = 0.18), 0.25 s fait coexister ~1.4 sphère : on lit chaque impact sans empiler. |
 | `TargetDebug_HitSphereThickness` | 2.0 | px | **À CALIBRER** | `BP_TargetDummy.DebugHitSphereThickness`. Même épaisseur que `LaserDebug_LineThickness`, pour que la sphère se lise comme la fin du rayon. |
 | `TargetDebug_HitSphereSegments` | 12 | — | **À CALIBRER** | `BP_TargetDummy.DebugHitSphereSegments`. Tessellation du fil de fer. Exposée pour ne laisser **aucune** valeur sur un défaut de pin (R3). |
-| `TargetDebug_HitSphereColor` | `(0.910, 0.200, 0.431, 1.0)` | LinearColor | **À CALIBRER** | `BP_TargetDummy.DebugHitSphereColor`. `OD_Magenta_Player` `#E8336E` — **la couleur du joueur et de tout ce qu'il projette** (`SPEC_COMBAT §3.2`, `PALETTE.md §3`). Valeur **strictement identique** à `LaserDebug_LineColor` : le rayon et son impact doivent être la même teinte. |
+| `TargetDebug_HitSphereColor` | **`(0.806952, 0.033105, 0.155926, 1.0)`** *(était `(0.910, 0.200, 0.431, 1.0)`)* | LinearColor | **[À CALIBRER] — réalignée au J14f** | `BP_TargetDummy.DebugHitSphereColor`. `OD_Magenta_Player` `#E8336E` — **la couleur du joueur et de tout ce qu'il projette** (`SPEC_COMBAT §3.2`, `PALETTE.md §3`). Valeur **strictement identique** à `LaserDebug_LineColor` : le rayon et son impact doivent être la même teinte — c'est ce qui a imposé de la changer ici aussi au J14f. ⚠️ Écrite sur le CDO **et sur les 7 dummies placés** dans `L_Sandbox_Movement`, qui portaient chacun leur copie de l'ancienne valeur (`12_PIEGES §5.127`). |
 
 > ⚠️ **Ces 5 clés doivent valoir la même chose sur les 7 instances placées dans `L_Sandbox_Movement`,
 > pas seulement sur le CDO.** Une variable ajoutée à une classe qui a déjà des instances dans un niveau
@@ -1287,6 +1510,401 @@ qu'**atténuer**, jamais amplifier au-delà du réglage d'auteur. À `0.0`, l'ef
 | `ShakeScale` | 1.0 | ratio 0–1 | À CALIBRER | multiplie tous les `Shake_*` de cette section |
 
 Ces échelles sont appliquées dans `BP_PlayerCameraManager`, **jamais** dans les assets `CS_*` eux-mêmes.
+
+### `MPC_Global` — valeurs par défaut de la collection (J14)
+
+`Content/OVERDRIVE/Art/Materials/MPC_Global`. Schéma : `08_DATA_SCHEMAS §6` (7 scalaires + 5 vecteurs,
+**tous créés**). Ces défauts sont ceux que le monde applique tant qu'aucun Blueprint n'a encore écrit.
+
+| Paramètre | Défaut | Statut | Note |
+|---|---|---|---|
+| `PlayerSpeed01`, `StyleMultiplier01`, `HeatRatio`, `OverheatActive`, `DamageFlash01`, `DashFlash`, `DamageVignette` | **0** | **FIXE** | Zéro = état de repos. Un défaut non nul afficherait l'effet **avant** la première écriture BP |
+| `WorldTint`, `SunColor`, `AmbientColor`, `FogColor` | `(1,1,1,1)` | **FIXE** | Blanc = neutre multiplicatif |
+| `SunDirection` | `(0,0,1,0)` | **[À CALIBRER]** | ⚠️ **Décidé au J14, faute de spec.** `08_DATA_SCHEMAS §6` nomme le paramètre sans dire s'il pointe *vers* le soleil ou *dans le sens* de la lumière. Défaut posé = **verticale monde**, soleil au zénith. `BP_LightingRig` (non écrit) tranchera la convention et devra la documenter ici |
+
+### Effets de vitesse — `BPC_MovementState` (J14)
+
+`PlayerSpeed01` est écrit par `BPC_MovementState`, et par personne d'autre (`11_ARBITRAGES D9`).
+Les clés deviennent des variables `Instance Editable`, catégorie **`Movement|SpeedFX`**.
+⚠️ **Nommées sans underscore**, volontairement (`12_PIEGES §5.71` / `§5.110`).
+
+| Clé de tuning | Variable BP | Valeur | Statut |
+|---|---|---|---|
+| `SpeedLines_StartSpeed` | `SpeedLinesStartSpeed` | **1900** uu/s (était `2500`) | **[À CALIBRER] — J14d** (table du §16 ci-dessus) |
+| `SpeedLines_FullSpeed` | `SpeedLinesFullSpeed` | **3000** uu/s (était `5000`) | **[À CALIBRER] — J14d** (table du §16 ci-dessus) |
+| `SpeedFX_PushInterval` | `SpeedFXPushInterval` | **0.05** s | **FIXE — ajoutée au J14.** 20 Hz. `SPEC_VFX §3.1` interdit explicitement un timer `< 0.05 s` mais ne nommait aucune clé : la valeur n'était donc écrite nulle part. Au-dessus de 0.1 s la montée des traits devient saccadée |
+
+> 💀 **Ces trois variables sont écrites DEUX FOIS** : sur le CDO de `BPC_MovementState` **et** sur
+> `BP_PlayerCharacter_C:MovementState_GEN_VARIABLE` (`12_PIEGES §5.25` / `§5.27`). Une variable neuve
+> naît à **zéro** sur le template du composant ; à `SpeedFXPushInterval = 0` le timer n'aurait jamais
+> démarré. Vérifié en PIE le 2026-08-22 **sur l'instance de jeu** : `2500 / 5000 / 0.05`.
+>
+> ✅ **Recalibrage du J14d relu sur les TROIS porteurs** (2026-08-23) : CDO `1900 / 3000 / 0.05`,
+> template SCS `1900 / 3000 / 0.05`, **et instance PIE `1900 / 3000 / 0.05`**. Le passage par PIE
+> n'est pas décoratif — c'est la seule lecture qui prouve quoi que ce soit (`12_PIEGES §5.42`).
+> ℹ️ **`BP_PlayerCharacter` n'est posé dans AUCUN niveau** (vérifié par `find_actors` : liste vide) :
+> il naît du `PlayerStart`. Le quatrième porteur de `§5.75` — l'acteur figé dans la map — **n'existe
+> donc pas ici**, contrairement aux 7 ennemis de `L_Sandbox_Movement`.
+
+### `PP_SpeedLines` — paramètres du matériau (J14)
+
+`Content/OVERDRIVE/Art/PostProcess/PP_SpeedLines` — `Material Domain = Post Process`,
+`Blendable Location = After Tonemapping`, `Blendable Priority = 50`.
+Groupe de paramètres **`01 - Speed Lines`**. Composition : `SceneColor × Lerp(blanc, LineColor, masque)`
+— **`Multiply`, jamais `Add`** (`SPEC_CAMERA_JUICE §7.1`).
+**79 expressions** depuis la randomisation par trait du J14 (32 avant).
+
+> ✅ **La chaîne ne peut pas éclaircir, c'est arithmétique.** `Lerp(A = blanc pur (1,1,1), B = LineColor
+> (0.011 / 0.0086 / 0.0296), Alpha ∈ [0 ; 0.85])` rend un facteur dont **chaque composante est ≤ 1**,
+> et ce facteur part dans un `Multiply` avec `SceneColor` puis dans `EmissiveColor`. Le pixel de sortie
+> est donc **toujours ≤ au pixel d'entrée** : un trait ne peut jamais être plus clair que ce qu'il
+> recouvre. Relu dans l'asset le 2026-08-22.
+
+| Paramètre | Valeur | Unité | Statut | Note |
+|---|---|---|---|---|
+| `LineDensity` | **64** | traits | À CALIBRER | Nombre de traits sur le tour complet. `SPEC_VFX §3.2` (`angle × 64`). **Garder un entier** : une valeur fractionnaire crée une couture visible à 180° |
+| `LineScrollSpeed` | **2** | cycles/s | À CALIBRER | `SPEC_VFX §3.2` (`Time × 2`). Défilement angulaire des traits |
+| `LineSharpness` | **8** | exposant | **[À CALIBRER] — décidé au J14** | Exposant du `pow()` que `SPEC_VFX §3.2` demande sans le chiffrer. Plus haut = traits plus fins et plus espacés ; à `1` on obtient des coins dégradés, pas des traits |
+| `CenterRadius` | **0.25** | ratio d'UV | À CALIBRER | `SPEC_CAMERA_JUICE §7.1` : « rayon intérieur vide = 25 % ». **Zone centrale strictement transparente** — la cible n'est jamais masquée |
+| `CenterFadeEnd` | **0.40** | ratio d'UV | **[À CALIBRER] — décidé au J14** | Fin du dégradé du masque central (`SmoothStep(CenterRadius, CenterFadeEnd, r)`). La spec exige un centre vide sans dire comment il se raccorde ; une transition dure se lirait comme un anneau |
+| `MaxOpacity` | **0.85** | ratio 0–1 | **[À CALIBRER] — décidé au J14** | Plafond d'opacité à `PlayerSpeed01 = 1`. À `1.0` les traits atteignent le navy pur et mangent l'image ; c'est **le premier curseur à baisser** si l'effet est trop agressif |
+| `LineColor` | `(0.010960, 0.008568, 0.029557, 1.0)` | LinearColor | À CALIBRER | `OD_Navy_Ink` `#1B1730`, **valeur linéaire** (`12_PIEGES §5.31`). **Jamais blanc** : `SPEC_CAMERA_JUICE §7.1` — sur une ville blanche en plein jour, un effet d'écran assombrit ou n'existe pas |
+
+#### Randomisation par trait (J14, retour de Louis)
+
+> Retour manche en main : *« les lignes font un peu trop propre, elles sont toutes identiques,
+> bien droites bien alignées, faudrait un peu de randomisation, qu'on capte que c'est de l'air »*.
+> Le motif régulier se lisait comme une géométrie, pas comme de l'air qui file.
+
+Chaque trait porte désormais un **identifiant** — `Floor(angle × LineDensity + Time × LineScrollSpeed)`,
+c'est-à-dire l'entier dont `Frac` prenait déjà la partie fractionnaire — et **cinq hash décorrélés**
+en sont dérivés : `frac(sin(id × K) × 43758.5453)` avec `K` = `12.9898 / 78.233 / 37.719 / 93.9898 / 11.135`.
+L'identifiant voyage avec le trait : **la randomisation ne scintille pas**, elle suit le trait tant qu'il est à l'écran.
+
+| Paramètre | Valeur | Unité | Statut | Note |
+|---|---|---|---|---|
+| `LineLengthJitter` | **0.30** | ratio d'UV | **[À CALIBRER] — décidé au J14** | **Le point n°1 du retour** : décale vers l'extérieur le rayon de départ du trait (`SmoothStep.Min` **et** `.Max` du même montant, la largeur du dégradé est préservée). Rayon de départ ∈ `[0.25 ; 0.55]` → longueurs très inégales. **Décalage toujours positif** : aucun trait ne peut entrer sous `CenterRadius`, la zone centrale de `SPEC_CAMERA_JUICE §7.1` reste garantie |
+| `LineThicknessJitter` | **0.50** | ratio 0–1 | **[À CALIBRER] — décidé au J14** | Fait varier l'exposant du `pow()` : `LineSharpness × (1 + (hash×2−1) × jitter)`, soit ∈ `[4 ; 12]` par défaut. Exposant haut = aiguille, bas = trait gros. **Garder < 1** : à `1` l'exposant peut atteindre 0 et le trait remplirait tout l'écran. Un `Max(…, 0.25)` borne le cas limite |
+| `LineOpacityJitter` | **0.50** | ratio 0–1 | **[À CALIBRER] — décidé au J14** | Atténue le trait de `1 − hash × jitter`, soit ∈ `[0.5 ; 1]` de son opacité. S'applique **avant** `PlayerSpeed01` et `MaxOpacity` : le plafond global reste maître |
+| `LineAngleJitter` | **0.60** | cellule | **[À CALIBRER] — décidé au J14** | Décale le trait **à l'intérieur de sa cellule angulaire** (1 cellule = `1/LineDensity` de tour = 5.625° à 64). Casse l'espacement constant → paquets denses et trous. À `1` on obtient une distribution quasi-Poisson |
+| `LineBreathAmount` | **0.30** | cellule | **[À CALIBRER] — décidé au J14** | Oscillation de phase **propre à chaque trait**, à `hash × LineScrollSpeed` Hz (0 à 2 Hz par défaut). C'est ce qui fait « respirer » l'effet plutôt que défiler en bloc |
+
+> 💀 **`LineAngleJitter + LineBreathAmount` doit rester `≤ 1`.** Les deux décalages s'additionnent dans
+> la même `Frac` : au-delà de 1 le trait franchit la limite de sa cellule et **se téléporte** d'une
+> cellule entière (5.625°). C'est pour ça que la respiration est **positive** (`(sin+1)/2`) et non
+> centrée : une oscillation centrée passerait sous 0 et provoquerait le même saut. Défauts : `0.9`.
+>
+> ✅ **Les cinq amplitudes à `0` redonnent EXACTEMENT le rendu d'avant** — c'est le retour arrière de
+> Louis. Vérifié numériquement le 2026-08-22 : émulation Python du graphe **relu dans l'asset**,
+> 14 400 échantillons (60 × 60 pixels × 4 temps), **écart max = 0.0**. Chaque chaîne est bâtie pour
+> être l'identité à zéro : `×0` pour les décalages, `1 + (…)×0 = 1` pour l'exposant, `1 − (…)×0 = 1`
+> pour l'opacité.
+>
+> ⚠️ Le hash perd en qualité sur les très longues sessions (`id` croît avec `Time × LineScrollSpeed`,
+> soit ~2/s : après une heure `id ≈ 7000`, encore largement dans la précision flottante). Sans effet
+> sur un niveau de 1 à 3 min.
+
+> ⚠️ **Deux constantes internes ne sont PAS des curseurs** et n'ont donc pas de clé : `0.5` (centre de
+> l'écran en UV) et `0.15915494` (= `1/2π`, conversion de l'`atan2` en tour normalisé, sans laquelle
+> `LineDensity` ne voudrait pas dire « nombre de traits »). Ce sont des identités mathématiques.
+>
+> ⚠️ **Pas de correction de ratio d'écran.** Les UV de `ScreenPosition` sont en `[0,1]²` : les traits
+> sont donc **elliptiques** en 16:9, pas circulaires. Accepté pour la v1 — ce qui se lit, c'est le
+> caractère radial et centré. À revoir seulement si Louis le voit.
+
+### Ordre des blendables — barème de `Blendable Priority` (J14)
+
+`SPEC_VFX §3.2` fixe l'ordre d'application des 8 blendables mais ne donne **aucun chiffre**.
+Barème posé au J14, **pas de 10** pour pouvoir insérer sans tout renuméroter :
+
+| Rang | Blendable | `blendablePriority` |
+|---|---|---|
+| 1 | `PP_Posterize` | 10 |
+| 2 | `PP_ToonOutline` | 20 |
+| 3 | `PP_SpeedWarp` | 30 |
+| 4 | `PP_ChromaticAberration` | 40 |
+| 5 | **`PP_SpeedLines`** | **50** ✅ posé |
+| 6 | `PP_HeatOverlay` | 60 |
+| 7 | `PP_DamageFlash` | 70 |
+| 8 | `PP_Vignette` | 80 |
+
+> ⚠️ La priorité ne départage que les blendables **au même `Blendable Location`**. L'ordre réel reste
+> d'abord commandé par la location (`Before Tonemapping` avant `After Tonemapping`) : le barème
+> n'annule pas le tableau de `SPEC_VFX §3.2`, il l'applique.
+
+### Chaleur de l'arme — paramètres de `M_Weapon_Base` (J14, dette J9 soldée)
+
+Groupe **`02 - Emissive`** de `M_Weapon_Base`, à côté d'`EmissiveColor` / `EmissiveIntensity` (`SPEC_ART_DIRECTION §6.4`).
+La bande émissive vire `EmissiveColor → HeatColor` sur `MPC_Global.HeatRatio`, puis clignote vers
+`OverheatColor` sur `MPC_Global.OverheatActive`.
+
+| Paramètre | Valeur | Unité | Statut | Note |
+|---|---|---|---|---|
+| `HeatColor` | `(1.000000, 0.434154, 0.014444, 1.0)` | LinearColor | À CALIBRER | `OD_Amber_Heat` `#FFB020`, **linéaire** (`12_PIEGES §5.31`). `SPEC_ART_DIRECTION §8.2` |
+| `OverheatColor` | `(0.577580, 0.012983, 0.027321, 1.0)` | LinearColor | À CALIBRER | `OD_Red_Danger` `#C81E2E`, **linéaire**. Valeur identique à `DamageFlashColor` : c'est la même couleur de palette, pas un copier-coller |
+| `OverheatBlinkHz` | **6.0** | Hz | **[À CALIBRER] — décidé au J14** | Fréquence du clignotement en overheat. Aucune spec ne la chiffrait. En dessous de ~3 Hz ça se lit comme une respiration, au-dessus de ~10 Hz ça stroboscope |
+
+> **Aucune montée d'`EmissiveIntensity` avec la chaleur, volontairement.** `SPEC_CAMERA_JUICE §7`
+> l'interdit en une phrase : *« le monde étant éclairé, un émissif qui monte se délave au lieu de
+> briller »*. Seule la **teinte** bouge. À `HeatRatio = 0` la chaîne est l'identité : le rendu de
+> l'arme est **exactement** celui d'avant le J14.
+>
+> ⚠️ **Ces trois paramètres n'ont d'effet visible que sur `MI_Weapon_Emissive`** (le seul `MI_` à
+> `EmissiveIntensity = 8`). Sur les trois autres slots, `EmissiveIntensity = 0` annule toute la chaîne.
+
+### Socle VFX — `M_VFX_Unlit` et ses deux `MI_` (J14b)
+
+`Content/OVERDRIVE/VFX/Materials/` — le master que `SPEC_VFX §7` spécifie depuis la S1 et qui
+**n'existait pas**. Sans lui, les 5 systèmes du J14b auraient tourné sur
+`/Niagara/DefaultAssets/DefaultSpriteMaterial`, qui est en **`BLEND_Additive`** : donc
+**invisible sur une ville blanche en plein jour** (`SPEC_VFX §1.1` et `§7.1`). Vérifié, pas supposé.
+
+`M_VFX_Unlit` : `MD_Surface` · **`BLEND_Translucent`** · `MSM_Unlit` · `TwoSided` ·
+`bUsedWithNiagaraSprites / MeshParticles / Ribbons` · 23 expressions. Chaîne construite :
+
+```
+d      = Distance(TexCoord0, (0.5, 0.5))
+shape  = (1 − SmoothStep(BodyRadius − SoftEdge, BodyRadius, d))
+         × SmoothStep(InnerRadius, InnerRadius + SoftEdge, d)      ← le 2ᵉ facteur = mode anneau
+core   = 1 − SmoothStep(BodyRadius − OutlineWidth − SoftEdge, BodyRadius − OutlineWidth, d)
+rgb    = Lerp(OutlineColor, VertexColor.rgb, core)                 ← contour SOMBRE sur le pourtour
+Emissive = rgb × Intensity
+Opacity  = shape × VertexColor.A
+```
+
+`VertexColor` est la couleur de particule que Niagara écrit : **aucune couleur n'est en dur dans le
+matériau**, elle vient toujours du `User.*Color` du système (`SPEC_VFX §9`).
+
+| Paramètre | Groupe | Défaut master | Unité | Statut | Note |
+|---|---|---|---|---|---|
+| `BodyRadius` | `Shape` | **0.45** | UV | **[À CALIBRER] — décidé au J14b** | Rayon extérieur de la forme, en espace UV du sprite (0.5 = bord) |
+| `SoftEdge` | `Shape` | **0.06** | UV | **[À CALIBRER] — décidé au J14b** | Largeur du fondu d'alpha. À 0 le bord devient dur (style masked) |
+| `OutlineWidth` | `Shape` | **0.12** | UV | **[À CALIBRER] — décidé au J14b** | Épaisseur de l'anneau `OutlineColor`. ⚠️ `SPEC_VFX §7` : **jamais 0 sans raison écrite** — c'est lui qui rend l'effet lisible devant le ciel |
+| `InnerRadius` | `Shape` | **0.0** | UV | **[À CALIBRER] — décidé au J14b** | 0 = disque plein. > 0 = anneau creux |
+| `Intensity` | `Color` | **1.0** | × | **[À CALIBRER] — décidé au J14b** | Multiplicateur d'émissif. ⚠️ Le monter **délave** au lieu de faire ressortir (`SPEC_VFX §7.1`) : sur fond clair, augmenter `OutlineWidth` d'abord |
+| `OutlineColor` | `Color` | `(0.010960, 0.008568, 0.029557, 1.0)` | LinearColor | **FIXE** | `OD_Navy_Ink` `#1B1730`, **linéaire** (`12_PIEGES §5.31`) |
+
+| `MI_` | `InnerRadius` | `BodyRadius` | `SoftEdge` | `OutlineWidth` | Usage |
+|---|---|---|---|---|---|
+| `MI_VFX_Ring` | **0.32** | 0.46 | 0.05 | 0.06 | anneaux (impact, headshot, mort, dash) |
+| `MI_VFX_Shard` | 0.0 | 0.44 | 0.04 | **0.14** | éclats — contour épaissi, ils sont petits |
+| *(master direct)* | 0.0 | 0.45 | 0.06 | 0.12 | flashs pleins (muzzle, cœur de headshot) |
+
+### Les 5 systèmes Niagara de combat et de mouvement (J14b)
+
+`Content/OVERDRIVE/VFX/Niagara/` — tous **CPU Sim**, `Loop Behavior = Once`,
+`Inactive Response = Complete`, spawnés par `SpawnSystemAtLocation(bAutoDestroy = true)`
+**sauf `NS_Muzzle`** qui est **attaché** (voir plus bas, J14c).
+`bLocalSpace = false` partout **sauf `NS_Muzzle`** (`true` depuis le J14c).
+**Chaque durée, couleur, taille et nombre de particules vient de `SPEC_VFX §2`** — rien n'est inventé ici.
+
+> Les couleurs sont les **valeurs linéaires** des tokens de `PALETTE.md §2`, converties selon
+> `PALETTE.md §8` (`12_PIEGES §5.31`). Elles sont exposées en **User Parameters** : aucune couleur
+> n'est en dur ni dans le système, ni dans le matériau, ni dans le Blueprint.
+
+| Système | Émetteurs | User Params (valeur par défaut) | Source |
+|---|---|---|---|
+| `NS_Muzzle` | `Flash` (disque, 0.08 s) + `Shards` (4) | `MainColor` `OD_Magenta_Player` `(0.806952, 0.033105, 0.155926, 1)` · `MainSize` **14** *(était 25 — voir J14c)* · `ShardCount` **4** | `SPEC_VFX §2.1` `NS_Laser_Muzzle` |
+| `NS_LaserImpact` | `Ring` (60 uu, 0.25 s) + `Shards` (8) | mêmes couleurs · `MainSize` **60** · `ShardCount` **8** | `SPEC_VFX §2.1` `NS_Laser_Impact_Surface` |
+| `NS_Headshot` | `Core` (disque navy 60 uu, **0.12 s**) + `Ring` (140 uu, 0.35 s) + `Shards` (16) | `MainColor` magenta · `CoreColor` `OD_Navy_Ink` `(0.010960, 0.008568, 0.029557, 1)` · `MainSize` **140** · `ShardCount` **16** | `SPEC_VFX §2.1` `NS_Laser_Impact_Headshot` — le cœur sombre de `§1.1` règle 3 |
+| `NS_EnemyDeath` | `Ring` (amber 200 uu, 0.30 s) + `Shards` (20, navy, 0.60 s, gravité −980) | `MainColor` `OD_Amber_Enemy` `(1.000000, 0.254152, 0.013702, 1)` · `CoreColor` `OD_Navy_Deep` `(0.027321, 0.020289, 0.064803, 1)` · `MainSize` **200** · `ShardCount` **20** | `SPEC_VFX §2.2` `NS_Enemy_Death_Shatter` + `_Ring`, fusionnés en un système |
+| `NS_Dash` | `Ring` (200 uu, 0.20 s) + `Shards` (10) | `MainColor` magenta · `MainSize` **200** · `ShardCount` **10** | `SPEC_VFX §2.4` `NS_Dash_Burst` |
+
+Réglages des émetteurs `Shards` (**[À CALIBRER] — décidés au J14b**, la spec ne chiffre que la durée
+et le nombre ; `SPEC_VFX §5.2` recette A donne les intervalles de référence) :
+
+| Système | Lifetime (s) | Sprite size (uu) | Sphere radius (uu) | Speed (uu/s) | Gravity Z | Drag |
+|---|---|---|---|---|---|---|
+| `NS_Muzzle` | 0.06 – 0.10 | **3 – 6** | **3.5** | **140 – 340** | 0 | 3.0 |
+| `NS_LaserImpact` | 0.15 – 0.25 | 6 – 14 | 8 | 300 – 800 | 0 | 3.0 |
+| `NS_Headshot` | 0.20 – 0.35 | 8 – 18 | 10 | 500 – 1200 | 0 | 3.0 |
+| `NS_EnemyDeath` | 0.35 – 0.60 | 10 – 24 | 30 | 400 – 1100 | **−980** | 2.0 |
+| `NS_Dash` | 0.12 – 0.20 | 8 – 16 | 20 | 300 – 900 | 0 | 3.0 |
+
+> **Seule la mort a de la gravité**, parce que c'est le seul effet dont les débris doivent *tomber* ;
+> partout ailleurs une gravité nulle garde la gerbe lisible pendant les 0.2 s où on la voit.
+> Budget `SPEC_VFX §6` respecté : 18 particules au headshot, 21 à la mort, plafond 24.
+
+Variables `Instance Editable` qui portent ces systèmes (⚠️ **sans underscore**, `12_PIEGES §5.110`) :
+
+| Blueprint | Variable | Catégorie | Valeur |
+|---|---|---|---|
+| `BP_LaserWeapon` | `MuzzleFX` | `FX` | `NS_Muzzle` |
+| `BP_LaserWeapon` | `ImpactFX` | `FX` | `NS_LaserImpact` |
+| `BP_LaserWeapon` | `HeadshotFX` | `FX` | `NS_Headshot` |
+| `BP_LaserWeapon` | `bLastShotWasHeadshot` | `FX` | *(état, non éditable — copié en tête de `ProcessHit`)* |
+| `BPC_Dash` | `DashFX` | `FX` | `NS_Dash` |
+| `BP_EnemyBase` | `DeathFX` | `FX` | `NS_EnemyDeath` |
+
+> 💀 **Ces valeurs sont écrites à SIX endroits, pas un.** CDO du Blueprint · `ChildActorTemplate`
+> (`…_CAT`) pour l'arme · `Dash_GEN_VARIABLE` pour le composant · CDO de **chaque sous-classe**
+> d'ennemi · **chaque instance placée** dans `L_Sandbox_Movement`. Mesuré : sans ces écritures,
+> toutes valaient `None` en jeu. Détail et arbre de décision : `12_PIEGES §5.27` et `§5.121`.
+
+### Muzzle accroché à l'arme + décal d'impact (J14c — retours de Louis sur le J14b)
+
+**Trois retours après playtest** : *« le muzzle doit rester accroché au pistolet et non au laser qui
+est tiré »*, *« rends-le plus petit, il est un peu trop imposant »*, *« ajoute un petit décal à
+l'impact sur les murs, genre un petit trou fissuré »*.
+
+#### `NS_Muzzle` — attaché, et deux fois plus petit
+
+| Clé | Avant (J14b) | Après (J14c) | Statut |
+|---|---|---|---|
+| `NS_Muzzle` — spawn | `Niagara\|SpawnSystemAtLocation` au `Muzzle.GetWorldLocation()` | **`Niagara\|SpawnSystemAttached`** sur le composant **`Muzzle`** de `BP_LaserWeapon`, `LocationType = KeepRelativeOffset`, offset `(0,0,0)`, **`bAutoDestroy = true`** | **FIXE** |
+| `NS_Muzzle` — `bLocalSpace` (2 émetteurs) | `false` | **`true`** | **FIXE** |
+| `User.MainSize` | 25 uu | **14 uu** *(≈ 56 %)* | **[À CALIBRER] — c'est le curseur de Louis** |
+| `Shards` — Uniform Sprite Size | 5 – 11 uu | **3 – 6 uu** | **[À CALIBRER]** |
+| `Shards` — Sphere Radius | 6 uu | **3.5 uu** | **[À CALIBRER]** |
+| `Shards` — Velocity Speed | 250 – 600 uu/s | **140 – 340 uu/s** | **[À CALIBRER]** |
+
+> ⚠️ **`SpawnSystemAttached` seul ne suffit PAS.** Attacher déplace le *composant* ; avec
+> `bLocalSpace = false` les particules restent simulées en **espace monde** et lâchent l'arme dès la
+> première frame — exactement le symptôme décrit par Louis. Les deux réglages vont ensemble.
+> Les shards ont été réduits du même facteur que le flash : à 250–600 uu/s sur 0.10 s ils
+> parcouraient 25–60 uu, soit une gerbe **plus large que le flash lui-même** — c'était l'essentiel
+> du « trop imposant ». `SpawnSystemAttached` **n'a pas de pin `Scale`** : rien à corriger de ce côté.
+
+#### `DEC_LaserScorch` — décal d'impact sur l'environnement
+
+`Content/OVERDRIVE/Art/Decals/DEC_LaserScorch` — matériau de décal, **`MD_DeferredDecal` /
+`BLEND_Translucent` / `MSM_DefaultLit`**, 31 expressions, **zéro texture**.
+Il **assombrit** : `BaseColor = ScorchColor` (`OD_Navy_Ink`) pondéré par l'opacité.
+Sur une ville blanche en plein jour, c'est la seule façon de le voir (`PALETTE.md §1`).
+
+Forme procédurale — un trou sombre + des fissures radiales :
+
+```
+Off      = TexCoord0 − (0.5, 0.5)
+d        = Length(Off)
+sw       = |Sin( Atan2(Off.y, Off.x)/2π × CrackCount )|
+crack    = (1 − SmoothStep(0, CrackWidth, sw)) × (1 − SmoothStep(HoleRadius, CrackReach, d))
+hole     = 1 − SmoothStep(HoleRadius − HoleSoftness, HoleRadius, d)
+Opacity  = Saturate(hole + crack) × ScorchOpacity
+```
+
+| Paramètre du matériau | Groupe | Défaut | Statut | Note |
+|---|---|---|---|---|
+| `CrackCount` | `Shape` | **6** | **[À CALIBRER] — décidé au J14c** | Nombre de fissures radiales. Une valeur **impaire** en produit une de plus (couture à ±π) |
+| `CrackWidth` | `Shape` | **0.22** | **[À CALIBRER]** | Épaisseur angulaire d'une fissure. 0 = pas de fissures, juste le trou |
+| `CrackReach` | `Shape` | **0.40** | **[À CALIBRER]** | Longueur des fissures en UV. ⚠️ **ne jamais dépasser 0.48** : au-delà le décal touche le bord de son quad et on voit un carré |
+| `HoleRadius` | `Shape` | **0.12** | **[À CALIBRER]** | Rayon du trou central en UV (0.5 = bord du décal) |
+| `HoleSoftness` | `Shape` | **0.05** | **[À CALIBRER]** | Fondu du bord du trou |
+| `ScorchOpacity` | `Color` | **0.85** | **[À CALIBRER]** | Opacité globale. À 1.0 le trou est un noir plein |
+| `ScorchRoughness` | `Color` | **0.85** | **[À CALIBRER]** | Écrit dans le GBuffer, tue le spéculaire à l'impact |
+| `ScorchColor` | `Color` | `(0.010960, 0.008568, 0.029557, 1.0)` | **FIXE** | `OD_Navy_Ink` `#1B1730`, **linéaire** (`PALETTE.md §8`) |
+
+Clés `Instance Editable` de `BP_LaserWeapon` (catégorie `FX`) qui pilotent le spawn :
+
+| Variable | Type | Défaut | Statut | Note |
+|---|---|---|---|---|
+| `ScorchDecal` | `MaterialInterface` | `DEC_LaserScorch` | **FIXE** | Mettre `None` **désactive** proprement les décals (le `SpawnDecal` rend `null`, l'`IsValid` coupe) |
+| `ScorchDecalSize` | `Vector` | **`(12, 20, 20)`** | **[À CALIBRER] — décidé au J14c** | Demi-extents du box de projection. **X = profondeur** dans le mur ; **Y/Z = 20 → 40 uu de diamètre**, la valeur de `SPEC_VFX §2.1` |
+| `ScorchLifeSpan` | `float` | **4.0 s** | **[À CALIBRER]** | `SPEC_VFX §2.1` : « 4 s fade ». **C'est la borne d'accumulation** — voir ci-dessous |
+| `ScorchFadeDuration` | `float` | **1.5 s** | **[À CALIBRER]** | Fondu de sortie. `SetFadeOut(StartDelay = LifeSpan − FadeDuration, Duration = FadeDuration, DestroyOwnerAfterFade = false)` |
+
+> **Borne d'accumulation, chiffrée.** `Laser_FireCooldown = 0.18 s` (§11) → au plus
+> `4.0 / 0.18 ≈ 22` décals vivants simultanément, et **jamais plus**, quel que soit le nombre de
+> tirs — et encore, seuls les tirs qui ratent un ennemi en posent un. Chaque décal se détruit par
+> son `LifeSpan`. Baisser `ScorchLifeSpan` réduit le plafond proportionnellement.
+>
+> ⚠️ **`DestroyOwnerAfterFade` vaut `true` par défaut sur `SetFadeOut`, et c'est un piège.**
+> Le propriétaire d'un décal créé par `SpawnDecalAtLocation` est le **`WorldSettings`** :
+> le laisser à `true` détruirait les réglages du monde. Il est posé à `false` et relu.
+>
+> ⚠️ **`DecalSize` vaut `(0,0,0)` par défaut** sur le nœud Blueprint — même famille que le pin
+> `Scale` de `SpawnSystemAtLocation` : décal invisible, zéro erreur.
+
+**Où c'est branché, et pourquoi là.** `BP_LaserWeapon.ProcessHit`, sur le pin **`CastFailed`** du
+`CastToBPI_Damageable` **déjà présent** — c'est-à-dire exactement la ligne de `SPEC_COMBAT §3.5`.
+Un ennemi implémente `BPI_Damageable`, donc le cast réussit et **aucun décal n'est posé sur lui** :
+il meurt, se ragdoll et se dissout, un décal collé dessus serait absurde. Aucune seconde information
+n'a été inventée. `ProcessHit` n'est appelé que sous `bBlockingHit == true` (vérifié dans
+l'`EventGraph`), donc il n'y a pas de décal en l'air sur un tir à vide.
+
+### Socle VFX — `M_VFX_Beam` et `MI_VFX_Trail` (J14f)
+
+`Content/OVERDRIVE/VFX/Materials/M_VFX_Beam` — le 2ᵉ master de `SPEC_VFX §7`, celui des **rubans**.
+Il existe parce que `NS_LaserBeam` tournait encore sur `/Niagara/DefaultAssets/DefaultRIbbonMaterial`,
+**mesuré `BLEND_Additive` / `MSM_Unlit` / `TwoSided = false`** — le piège `12_PIEGES §5.126`.
+
+`M_VFX_Beam` : `MD_Surface` · **`BLEND_Translucent`** · `MSM_Unlit` · `TwoSided` ·
+`bUsedWithNiagaraRibbons` · **24 expressions**. Chaîne construite :
+
+```
+v        = |TexCoord0.g − 0.5| × 2                         ← 0 au centre du ruban, 1 aux deux bords
+t        = SmoothStep(CoreWidth, CoreWidth + OutlineWidth, v)
+rgb      = Lerp(ParticleColor.rgb, OutlineColor, t)        ← cœur saturé, bords navy
+Emissive = rgb × Intensity
+edge     = 1 − SmoothStep(1 − SoftEdge, 1, v)
+Opacity  = edge × ParticleColor.A × Fade
+```
+
+⚠️ **`ParticleColor` et non `VertexColor`**, contrairement à `M_VFX_Unlit` : c'est le nœud que
+`DefaultRIbbonMaterial` utilise lui-même (relu dans le moteur, pas supposé). Aucune couleur en dur.
+
+| Paramètre | Groupe | Défaut master | `MI_VFX_Trail` | Statut | Note |
+|---|---|---|---|---|---|
+| `CoreWidth` | `Shape` | **0.60** | **0.45** | **[À CALIBRER] — décidé au J14f** | Fraction de la demi-largeur qui reste à la couleur de particule. Le master penche vers le cœur parce que le faisceau ne fait que `BeamWidth = 4 uu` : à 0.45 il ne resterait presque plus de magenta |
+| `OutlineWidth` | `Shape` | **0.25** | **0.35** | **[À CALIBRER]** | Largeur de la transition vers `OutlineColor`. ⚠️ `SPEC_VFX §7` : **jamais 0 sans raison écrite** |
+| `SoftEdge` | `Shape` | **0.10** | **0.12** | **[À CALIBRER]** | Fondu d'alpha au bord extérieur |
+| `Intensity` | `Color` | **1.0** | 1.0 | **[À CALIBRER]** | Multiplicateur d'émissif. Le monter **délave** (`SPEC_VFX §7.1`) : épaissir le contour d'abord |
+| `Fade` | `Color` | **1.0** | 1.0 | **[À CALIBRER]** | Multiplicateur global d'opacité |
+| `OutlineColor` | `Color` | `(0.010960, 0.008568, 0.029557, 1.0)` | hérité | **FIXE** | `OD_Navy_Ink` `#1B1730`, **linéaire** (`PALETTE.md §8`) |
+
+> **Ce que le master n'implémente pas**, par rapport au tableau de `SPEC_VFX §7` : `GlowFalloff`
+> et `ScrollSpeed`. Aucun des deux n'était nécessaire aux deux rubans du jour ; les ajouter est un
+> travail borné le jour où un système les demande. `Fade` porte le nom de la spec.
+
+### `NS_Dash_Trail` (J14f)
+
+`Content/OVERDRIVE/VFX/Niagara/NS_Dash_Trail` — 1 émetteur `Trail`, **CPU Sim**,
+`Loop Behavior = Once`, `Ribbon Renderer` sur `MI_VFX_Trail`, `CurveTension = 0.5`
+(`SPEC_VFX §5.2` recette C : sans tension, un ruban à 5625 uu/s devient une ligne brisée).
+
+⚠️ **`bLocalSpace = false`, et c'est volontaire.** `12_PIEGES §5.133` impose `true` pour un effet
+*solidaire* de son support (le muzzle). Une **traînée** demande l'inverse : les points du ruban
+doivent **rester derrière** le joueur. À `true`, ils seraient tous écrasés sur le composant et il
+n'y aurait plus de traînée du tout.
+
+| User Param | Valeur | Unité | Statut | Note |
+|---|---|---|---|---|
+| `TrailColor` | `(0.806952, 0.033105, 0.155926, 1.0)` | LinearColor | **FIXE** | `OD_Magenta_Player` `#E8336E`, **linéaire** (`PALETTE.md §8`) |
+| `TrailWidth` | **40** | uu | **[À CALIBRER]** | `SPEC_VFX §2.4` : « épaisseur 40 uu » |
+| `TrailLife` | **0.20** | s | **[À CALIBRER]** | Durée de vie d'un point du ruban = le « + 0.2 s fade » de `SPEC_VFX §2.4` |
+| `TrailDuration` | **0.16** | s | **FIXE — miroir de `Dash_Duration` (§8)** | Durée d'émission. ⚠️ **Deux vérités potentielles** : si `Dash_Duration` bouge, celle-ci doit bouger avec. Une traînée plus longue que le dash pendrait derrière le joueur après la fin du mouvement |
+| `TrailSpawnRate` | **120** | /s | **[À CALIBRER] — décidé au J14f** | ≈ 19 points sur 0.16 s, soit un point tous les ~47 uu à la vitesse de dash. `SPEC_VFX §5.2` propose 60/s ; à 5625 uu/s ça faisait un point tous les 94 uu, trop grossier |
+
+Fondu **sans courbe** : `Ribbon Width Scale` et `Scale Alpha` reçoivent le dynamic input
+`OneMinusFloat(Particles.NormalizedAge)`. Le ruban s'affine et s'efface linéairement sur `TrailLife`.
+C'est ce qui évite d'écrire un `CurveFloat`, qu'**aucun outil ne sait remplir** (`12_PIEGES §5.114`).
+
+Clés `Instance Editable` de `BPC_Dash`, catégorie `FX` (⚠️ **sans underscore**, `12_PIEGES §5.110`) :
+
+| Variable | Type | Défaut | Statut | Note |
+|---|---|---|---|---|
+| `DashTrailFX` | `NiagaraSystem` | `NS_Dash_Trail` | **FIXE** | Mettre `None` **désactive** proprement la traînée : `SpawnSystemAttached` sur un template nul ne fait rien |
+| `DashTrailOffset` | `Vector` | **`(0, 0, −40)`** | **[À CALIBRER] — décidé au J14f** | Décalage **local** du point d'émission par rapport au centre de la capsule. Aucune source ne dit d'où part la traînée. À `(0,0,0)` elle naît à hauteur de poitrine, donc quasiment dans le near plane de la caméra FP ; à −40 elle part au niveau des hanches et se lit en vision périphérique. C'est le premier curseur à bouger si Louis ne la voit pas |
+
+Spawn : `BPC_Dash.StartDash`, **`Niagara|SpawnSystemAttached`** sur `CachedCharacter.CapsuleComponent`,
+`LocationType = KeepRelativeOffset`, **`bAutoDestroy = true`** (son défaut est `false` → composant
+attaché à vie, `12_PIEGES §5.133`).
+
+### Un seul magenta joueur (J14f)
+
+Deux valeurs linéaires concurrentes ont cohabité pour `OD_Magenta_Player` `#E8336E` jusqu'au J14f.
+**Arbitrage appliqué : `PALETTE.md §8` fait autorité** (`D3`), et R3 interdit deux vérités.
+
+| Porteur | Ancienne valeur | **Valeur retenue** |
+|---|---|---|
+| `LaserDebug_LineColor` → `BP_LaserWeapon.BeamColor` | `(0.910, 0.200, 0.431, 1.0)` | **`(0.806952, 0.033105, 0.155926, 1.0)`** |
+| `TargetDebug_HitSphereColor` → `BP_TargetDummy.DebugHitSphereColor` | `(0.910, 0.200, 0.431, 1.0)` | **`(0.806952, 0.033105, 0.155926, 1.0)`** |
+| `NS_LaserBeam.User.BeamColor` | `(0.910, 0.200, 0.431, 1.0)` | **`(0.806952, 0.033105, 0.155926, 1.0)`** |
+
+L'ancienne valeur était le **HEX divisé par 255** — une conversion fausse, qui donne un magenta
+délavé. La nouvelle est la conversion sRGB → linéaire correcte, déjà portée par le hitmarker,
+le muzzle et les 5 systèmes du J14b. **Conséquence voulue : le faisceau devient plus saturé et
+s'accorde enfin au muzzle.** Retour arrière = recoller `(0.910, 0.200, 0.431)` sur les 3 porteurs.
 
 ---
 
@@ -1385,4 +2003,15 @@ Cf. `Docs/11_ARBITRAGES.md D1` pour la règle complète de portée des données.
 | 2026-08-21 | `HitmarkerFadeInTime` (§16) | — | **`0.03`** | **J11 `D66`** : fondu d'entrée du hitmarker. Le fondu de sortie prend tout le reste du palier | À CALIBRER |
 | 2026-08-21 | `HeatBarFillSpeed` (§16) | — | **`9.0`** | **J11 `D66`** : vitesse d'`FInterpTo` du remplissage de la jauge de chaleur | À CALIBRER |
 | 2026-08-21 | `MoveSpeed` Tank (§13) | `250` | **`150`** | **J13-anim** : `A_Tank_Walk` implique **136 uu/s** au sol (foulée mesurée, 109 uu en jeu). À `250` il fallait lire le cycle à `1.84×`, ce qui détruit le poids de la marche. À `150` le facteur tombe à **`1.10×`**, moins que `A_Enemy_Run` (`1.18×`) déjà validé. Sert aussi le fantasme du péage. **Curseur unique si le Tank devient inoffensif : remonter vers 200** | À CALIBRER |
+| 2026-08-23 | `Melee_KnockbackSpeedInfluence` (§12) | — | **`1.0`** | **J14d `D74`** — clé neuve. Demande de Louis : *« quand on pousse un ennemi il soit propulsé proportionnellement à ma speed »*. `0` = retour arrière **bit-à-bit**, c'est le contrôle de non-régression du `Melee_Knockback` validé sur 4 playtests | [À CALIBRER] |
+| 2026-08-23 | `Melee_KnockbackSpeedRef` (§12) | — | **`2000`** | **J14d `D74`** — clé neuve. Vitesse pivot où le multiplicateur vaut exactement 1. Calée sur la croisière **mesurée** (*« aux alentours des 1900 2300 »*), donc le ressenti `D65` est inchangé là où Louis passe son temps | [À CALIBRER] |
+| 2026-08-23 | `Melee_KnockbackSpeedMultMin` / `MultMax` (§12) | — | **`0.5` / `1.6`** | **J14d `D74`** — clés neuves. Bornes du multiplicateur. Sans elles, un joueur à l'arrêt annulerait le knockback et un pic de dash enverrait l'ennemi hors du niveau. **Doivent encadrer 1**, sinon `Influence = 0` cesse d'être neutre | [À CALIBRER] |
+| 2026-08-23 | `SpeedLines_StartSpeed` (§16) | `2500` | **`1900`** | **J14d** — *« 3000 uu/s c'est vraiment beaucoup, en moyenne […] 1900 2300 »*. À 2500 les traits étaient à **zéro** pendant toute la conduite normale : famille `12_PIEGES §6.24`, une clé qui ne pilote rien | [À CALIBRER] |
+| 2026-08-23 | `SpeedLines_FullSpeed` (§16) | `5000` | **`3000`** | **J14d** — 5000 n'était atteint par aucune trajectoire du jeu (dash et sortie de wall ride plafonnent vers 4000–4500) | [À CALIBRER] |
+| 2026-08-23 | `CF_FOVBySpeed` clés 2 et 3 (§16) | `1500 → 0` / `4000 → 25` | **`1800 → 0`** / **`3000 → 25`** | **J14d** — même cause. ⚠️ **Saisie à la MAIN par Louis**, aucun outil n'écrit un `CurveFloat` (`12_PIEGES §5.114`) : tant qu'il ne l'a pas fait, cette ligne décrit une **intention**, pas l'état de l'asset | [À CALIBRER] |
+| 2026-08-24 | `LaserDebug_LineColor` (§16) | `(0.910, 0.200, 0.431)` | **`(0.806952, 0.033105, 0.155926)`** | **J14f** — arbitrage rendu : `PALETTE.md §8` fait autorité (`D3`) et R3 interdit deux vérités concurrentes. L'ancienne valeur était le HEX ÷ 255, pas une conversion sRGB→linéaire. Écrit sur `BP_LaserWeapon` (CDO + `…_CAT`) **et** sur `NS_LaserBeam.User.BeamColor`. **Conséquence voulue : faisceau plus saturé, accordé au muzzle** | [À CALIBRER] |
+| 2026-08-24 | `TargetDebug_HitSphereColor` (§16) | `(0.910, 0.200, 0.431)` | **`(0.806952, 0.033105, 0.155926)`** | **J14f** — même cause. La clé impose d'être *strictement identique* à `LaserDebug_LineColor`. Écrit sur le CDO **et sur les 7 dummies placés** (`12_PIEGES §5.127`) | [À CALIBRER] |
+| 2026-08-24 | `M_VFX_Beam` `CoreWidth` / `OutlineWidth` (§16) | — | **`0.60` / `0.25`** | **J14f** — clés neuves du master ruban. Le master penche vers le cœur parce que `BeamWidth = 4 uu` ; `MI_VFX_Trail` (ruban de 40 uu) penche vers le contour (`0.45` / `0.35`) | [À CALIBRER] |
+| 2026-08-24 | `TrailWidth` / `TrailLife` / `TrailDuration` / `TrailSpawnRate` (§16) | — | **`40` / `0.20` / `0.16` / `120`** | **J14f** — User Params de `NS_Dash_Trail`. Les trois premières viennent de `SPEC_VFX §2.4` et de `Dash_Duration` (§8) ; `TrailSpawnRate` est **décidée ici** (la spec dit « 1 ribbon » sans cadence) | [À CALIBRER] |
+| 2026-08-24 | `DashTrailOffset` (§16) | — | **`(0, 0, −40)`** | **J14f** — clé neuve, **décidée faute de source** : aucune spec ne dit d'où part la traînée. À `(0,0,0)` elle naît quasiment dans le near plane de la caméra FP. Premier curseur si Louis ne la voit pas | [À CALIBRER] |
 | — | — | — | — | *(à remplir au prochain playtest)* | — |

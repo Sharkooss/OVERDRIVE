@@ -229,6 +229,15 @@ ProcessHit(Hit, bHeadshot):
     (bKilled, DamageApplied) = BPI_Damageable.ApplyDamage(Hit.Actor, Info)
     OnHitConfirmed.Broadcast(Hit.Actor, bHeadshot, bKilled)
 ```
+> **Réel au J14c — `SpawnDecal` est branché, `SpawnImpactFX` ne l'est pas ici.** Dans le graphe,
+> la ligne `!Hit.Actor implements BPI_Damageable` **est** le pin `CastFailed` du
+> `CastToBPI_Damageable`, et c'est là que part `SpawnDecalAtLocation(ScorchDecal, …)` suivi d'un
+> `SetFadeOut`. Le VFX d'impact (`NS_LaserImpact` / `NS_Headshot`), lui, vit dans **`PlayFireFX`**
+> — appelé en parallèle par le `Sequence` de l'`EventGraph` — et se déclenche sur **tout** hit
+> bloquant, mur comme ennemi. C'est une divergence assumée : un seul point de spawn pour le VFX,
+> un seul pour le décal, et aucun `return` anticipé n'est nécessaire.
+> Paramètres du décal : `07_TUNING §16`. Matériau : `SPEC_VFX §2.1`.
+
 > **Décision** : la source de vérité du headshot est **`Laser_HeadshotMultiplier`** appliqué sur
 > `Laser_Damage_Body` (`07_TUNING §11`) ; la létalité garantie vient de `PDA_EnemyData.bHeadshotIsLethal` (§5).
 > `Laser_Damage_Head` devient une valeur **dérivée**.
@@ -612,9 +621,18 @@ DoMeleeTrace():
 ApplyMeleeHit(Hit):                                        // BPC_Melee
     Dir  = MakeRotator(Pitch=0, Yaw=ControlRotation.Yaw, Roll=0).ForwardVector  // D63 : YAW SEUL
     Lift = Melee_KnockbackPitchBoost * sin(Clamp(NormalizeAxis(Pitch), 0, 90))  // D64, 07_TUNING §12
-    Impulse = MakeVector(Dir.X * Melee_Knockback,                               // les deux axes sont
-                         Dir.Y * Melee_Knockback,                               // INDÉPENDANTS
-                         Melee_KnockbackUp + Lift)
+
+    // --- D74 : la NORME HORIZONTALE suit la vitesse du joueur --------------------
+    HSpeed     = VectorLengthXY(CMC.Velocity)              // la SOURCE moteur, jamais un cache (§6.12)
+    Ratio      = SafeDivide(HSpeed, Melee_KnockbackSpeedRef)
+    RawMult    = Lerp(1, Ratio, Melee_KnockbackSpeedInfluence)     // = 1 + Infl*(Ratio-1)
+    Mult       = Clamp(RawMult, Melee_KnockbackSpeedMultMin, Melee_KnockbackSpeedMultMax)
+    ScaledNorm = Lerp(0, Melee_Knockback, Mult)                    // = Melee_Knockback * Mult
+    // ----------------------------------------------------------------------------
+
+    Impulse = MakeVector(Dir.X * ScaledNorm,                                    // les deux axes sont
+                         Dir.Y * ScaledNorm,                                    // INDÉPENDANTS
+                         Melee_KnockbackUp + Lift)                              // D74 NE TOUCHE PAS Z
     Info = S_DamageInfo { Amount = Melee_Damage, Type = Melee, HitLocation/Normal/Bone = Hit.*,
                           Instigator = Player, KnockbackImpulse = Impulse, SpeedPenaltyPercent = 0 }
     BPI_Damageable.ApplyDamage(Hit.Actor, Info)                              // dégâts d'abord
@@ -678,6 +696,53 @@ La direction vient de **la caméra** : le joueur vise le mur, pas l'ennemi. C'es
 > flottants**, avec une promotion float→vecteur implicite entre les deux. Le résultat était
 > peut-être juste — et « peut-être » n'est pas une réponse. Remplacé par un **`MakeVector`
 > explicite** : 3 entrées flottantes, une sortie Vector, plus aucune promotion à interpréter.
+
+> **`D74` (2026-08-23, J14d) — la norme horizontale est proportionnelle à la vitesse du joueur.**
+> *« j'aimerais aussi rajouter le fait que quand on pousse un ennemi il soit propulsé
+> proportionnellement à ma speed, genre si on le pousse à 1500 uu/s il part beaucoup moins loin
+> qu'à 3000 »* — Louis, 2026-08-23. Scope neuf, validé par lui ; ce n'était spécifié nulle part.
+>
+> **Quatre clés, dans `07_TUNING §12`** : `Melee_KnockbackSpeedInfluence` (1.0) ·
+> `Melee_KnockbackSpeedRef` (2000) · `Melee_KnockbackSpeedMultMin` (0.5) · `…MultMax` (1.6).
+>
+> **Ce que la formule NE touche pas, et pourquoi c'est le point important.**
+> `Melee_Knockback` a été calibré sur **quatre playtests successifs** (`D61` → `D65`) et validé.
+> Trois garanties structurelles protègent ce travail :
+>
+> 1. **`Influence = 0` restaure le comportement EXACT, bit à bit.** Ce n'est pas une approximation :
+>    `Lerp(1, Ratio, 0) = 1 + 0×(Ratio−1) = 1` exactement en IEEE-754 (le produit par zéro d'un
+>    nombre fini est zéro exact), `Clamp(1, 0.5, 1.6) = 1` puisque les bornes encadrent 1, et
+>    `Lerp(0, K, 1) = 0 + 1×(K−0) = K` exactement (la multiplication par 1.0 est exacte).
+>    L'impulsion produite est **le même motif de bits** qu'avant le J14d.
+>    ⚠️ Cette garantie **exige que les bornes encadrent 1** : `MultMin ≤ 1 ≤ MultMax`.
+> 2. **`D63` et `D64` sont intacts.** La direction reste le **yaw seul** et le `Lift` vertical reste
+>    borné par sa clé. On multiplie **la norme**, jamais la direction : les deux `Break Vector`
+>    et le `MakeVector` sont inchangés, et **l'axe Z n'est pas dans la chaîne du multiplicateur**.
+> 3. **`D65` tient par construction, pas par recalibrage.** La règle `1/Knockback_AirDrag ≥ t_air`
+>    ne dépend que du **vertical** (`Melee_KnockbackUp + Lift`), qui n'est pas touché. `t_air` est
+>    donc rigoureusement inchangé — 1.22 s à plat, 2.24 s au zénith — et `1/0.6 = 1.67 s` reste
+>    au-dessus de la même valeur qu'hier. **Aucune des cinq valeurs de `D65` n'a besoin de bouger.**
+>
+> **La vitesse lue est celle du moteur.** `VectorLengthXY(CMC.Velocity)` — jamais
+> `MovementState.HorizontalSpeed`, qui est un **cache** d'un composant qui tick avant : c'est
+> exactement le bug de `12_PIEGES §6.12`, qui a déjà coûté trois sessions au projet.
+>
+> **Le multiplicateur est borné des deux côtés, et c'est nécessaire.** Sans plancher, un joueur
+> **à l'arrêt** annulerait le knockback (le melee deviendrait inutilisable en combat statique) ;
+> sans plafond, un pic de dash à 5000 uu/s donnerait un multiplicateur de 2.5 et enverrait
+> l'ennemi hors du niveau — en violation de l'esprit de `D65`.
+>
+> ⚠️ **Conséquence assumée sur le wall slam** : la vitesse de fin de vol suit le multiplicateur,
+> donc au **plancher** (0.5) elle tombe à 649 uu/s à visée plate, **sous `WallSlam_MinImpactSpeed`
+> (700)**. Un mur à portée **maximale** frappé par un joueur **à l'arrêt** ne slamme donc plus.
+> Chiffres complets et curseur de correction : `07_TUNING §12`, encart `D74`.
+>
+> ⚙️ **Détail d'implémentation à connaître avant de relire le graphe.** Les deux `Lerp` ne sont pas
+> une coquetterie : **`create_node` ne sait pas créer les opérateurs arithmétiques promotables**
+> (`Math|Float|float*float` — refusé, alors que trois de ces nœuds existent déjà dans la fonction,
+> posés autrefois en DSL). `Lerp(0, X, α)` **est** la multiplication `X × α`, et c'était le seul
+> moyen de multiplier sans réécrire le graphe en DSL — ce qui aurait empilé des nœuds sur une
+> fonction validée (`12_PIEGES §2.2b`, et la nouvelle entrée `§5.134`).
 
 > **`D60` (2026-08-21, J11) — deux clés disaient la même chose.** Cette garde de décollage utilisait
 > `WallSlam_MinImpactSpeed` (1500), alors que `07_TUNING §13` définit `Knockback_MinImpulse` (800)

@@ -45,7 +45,7 @@ Si la présence gêne la lecture du niveau → ÷2.
 | Où vit quoi | Propriétaire | Mécanisme |
 |---|---|---|
 | FOV dynamique, tilt, offsets | `BP_PlayerCameraManager` | Override de `BlueprintUpdateCamera` — **le seul Tick caméra autorisé du projet**, justifié en commentaire. |
-| Screen shakes | `BP_PlayerCameraManager.StartCameraShake` | Assets `CS_*` (`LegacyCameraShake` en BP), dans `Content/OVERDRIVE/Player/Blueprints/Shakes/` (D7, `06_CONVENTIONS §2`). |
+| Screen shakes | `BP_PlayerCameraManager.StartCameraShake` — **provisoirement l'appelant lui-même** (J14, voir §5) | Assets `CS_*` (`LegacyCameraShake` en BP), dans `Content/OVERDRIVE/Player/Blueprints/Shakes/` (D7, `06_CONVENTIONS §2`). |
 | Post-process (**posterisation**, outline, speed lines, aberration, vignette) | **Blendables portés par `BP_PlayerCameraManager`** + `MPC_Global` | Écriture de scalaires par `BPC_MovementState` / `BPC_Health`. Zéro logique de rendu en BP. **Budget (8 blendables) et ordre d'application : `SPEC_VFX §3.2` fait foi** — `PP_Posterize` en premier, avant tous les effets de vitesse. |
 | Éclairage du niveau (`DirectionalLight`, `SkyLight`, `SkyAtmosphere`) | **`BP_LightingRig`** (D2, D33) | **Hors portée de cette spec.** Aucun effet de caméra ne pilote une lumière, jamais. |
 | Hit-stop | **`BPC_HitStop` sur `PC_Overdrive`** (D6) | `Set Global Time Dilation` + timer, point unique (§6). |
@@ -96,9 +96,79 @@ BP_PlayerCameraManager :: BlueprintUpdateCamera
 | Points de la courbe | `(0 → 0)`, `(Speed_SprintCap → 0)`, `(FOV_SpeedForMax → FOV_MaxAdditive)`. Tangentes **ease-in** : le FOV ne bouge quasiment pas jusqu'au sprint cap, puis monte. Raison : le FOV doit récompenser le momentum gagné, pas le déplacement de base. |
 | Au-delà de `FOV_SpeedForMax` | La courbe plafonne (dernière clé plate). Clamp de sécurité à `FOV_MaxAdditive`. |
 | Interp | `FInterp To`, vitesse `FOV_InterpSpeed`. |
-| **Interp asymétrique** | Montée : `FOV_InterpSpeed`. Descente : `FOV_InterpSpeed × 0.5` `[À CALIBRER]`. Gagner de la vitesse se voit vite, en perdre se sent longtemps — et surtout ça supprime le « pompage » quand la vitesse oscille. |
+| **Interp asymétrique** | Montée : `FOV_InterpSpeed`. Descente : `FOV_InterpSpeed × FOV_InterpDownScale` (0.5, `07_TUNING §16` — clé **créée au J14**, la spec ne la nommait pas). Gagner de la vitesse se voit vite, en perdre se sent longtemps — et surtout ça supprime le « pompage » quand la vitesse oscille. |
 | Vitesse utilisée | **Horizontale uniquement** (`VSize2D`). Sinon une chute libre ouvre le FOV à fond sans que le joueur soit rapide. |
 | Perte de vitesse (`07_TUNING §10`) | Aucun traitement spécial : le FOV se referme naturellement via l'interp lente, ce qui est déjà un excellent feedback de punition (§9). |
+
+### 2.3 État d'implémentation (J14, 2026-08-22) — et la déviation qu'il a fallu assumer
+
+**Livré** : `BP_PlayerCameraManager` (`Player/Blueprints/`), branché par
+`PC_Overdrive.PlayerCameraManagerClass`. Clés de tuning et correspondance avec les noms de
+variables : `07_TUNING §16`, sous-section « FOV dynamique ».
+
+```
+BlueprintUpdateCamera(CameraTarget)          <- seul Tick camera du projet
+  |- ResolveCache(CameraTarget)              CachedCamera + CachedDash, resolus UNE fois
+  |- UpdateSpeedAdditive(CameraTarget)       courbe -> clamp -> FInterpTo asymetrique
+  |- UpdateDashAdditive()                    recopie BPC_Dash.FOVKickCurrent
+  \- ApplyFinalFOV()                         PlayerFOV + SpeedAdditive + DashAdditive
+```
+
+**Le FOV kick du dash a migré (`D73`)** — mais **sa courbe n'a pas bougé d'un iota** : les 5 nœuds
+de `BPC_Dash.UpdateFOV` qui font la décroissance
+(`FOVKickCurrent = FInterpTo(FOVKickCurrent, 0, Δt, Dash_FOVReturnSpeed)`) sont **inchangés**, et
+`StartDash` continue de poser `FOVKickCurrent = Dash_FOVKick`. Ce qui a été **supprimé**, ce sont
+les 4 nœuds qui **écrivaient la caméra** (`BaseFOV + kick → SetFieldOfView`). Le camera manager lit
+désormais `FOVKickCurrent` et l'additionne. Un seul écrivain, un ressenti de dash identique.
+`BPC_Dash.BaseFOV` n'est plus lu par personne : laissé en place, le retirer serait un refactor.
+
+> ### ⚠️ Déviation assumée — `BlueprintUpdateCamera` retourne **`false`** et écrit le FOV sur le `CameraComponent`
+>
+> `§2.1` dit *« Le `CameraComponent` du pawn garde sa valeur par défaut, elle est ignorée »*.
+> **C'est faux dans le jeu : le `CameraComponent` est le canal de sortie du camera manager.**
+> Le reste de `§2.1` est intact — **un seul endroit écrit le FOV**, et c'est
+> `BP_PlayerCameraManager::ApplyFinalFOV`, appelée depuis `BlueprintUpdateCamera`. Vérifié par
+> balayage des **41 Blueprints** de `/Game/OVERDRIVE` : plus aucun autre nœud ne touche à
+> `FieldOfView`, en lecture comme en écriture, hors `BPC_Dash.CacheTuning` (un `Get` devenu inutile).
+>
+> **Pourquoi.** `APlayerCameraManager::UpdateViewTargetInternal` (source UE 5.8) fait :
+> si `BlueprintUpdateCamera` retourne **`true`**, la POV est remplacée par les 3 sorties du
+> Blueprint et **`Target->CalcCamera` n'est JAMAIS appelée**. Or c'est `CalcCamera` qui atteint
+> `UCameraComponent::GetCameraView`, seul endroit du moteur qui exécute
+> `SetWorldRotation(PawnViewRotation)` quand `bUsePawnControlRotation` est vrai
+> (`UCameraComponent::TickComponent` est compilé `WITH_EDITOR` uniquement). Conséquences **mesurées
+> sur le pawn du projet**, pas supposées :
+> 1. `FirstPersonCamera.bUsePawnControlRotation = true`, et `BPC_Dash.ComputeDashDir` vaut
+>    `Normalize(GetForwardVector(CachedCamera))`. Retourner `true` **fige la rotation monde de la
+>    caméra** → le dash perd son pitch, c'est-à-dire la régression exacte que `D37` interdit.
+> 2. `bEnableFirstPersonFieldOfView = true`, `FirstPersonFieldOfView = 82`, `FirstPersonScale = 0.6`
+>    sur ce même composant. Ces valeurs ne sont poussées dans la vue que par `GetCameraView` ;
+>    les court-circuiter change le rendu de l'arme, sans erreur ni warning.
+>
+> Retourner `false` et écrire `CameraComponent.SetFieldOfView(FinalFOV)` **depuis
+> `BlueprintUpdateCamera`** donne le FOV voulu **la même frame** (l'appel BP précède `CalcCamera`)
+> et laisse tout le reste du chemin moteur intact. Le prix est écrit ici, pas oublié.
+>
+> **Ce que ça bloque, et la condition de sortie.** Tant que la fonction retourne `false`, on ne peut
+> écrire ni `POV.Location` ni `POV.Rotation` — donc **ni le drop de caméra du slide (§8), ni
+> l'offset de dash (§4), ni l'offset latéral de wall ride (§8)** ne peuvent être implémentés *ici*.
+> Le jour où l'un d'eux est demandé, deux voies : (a) passer à `return true` en **reproduisant
+> explicitement** les deux points ci-dessus, ou (b) — moins cher et recommandé — poser ces offsets
+> sur la **transform relative du `CameraComponent`**, ce qui ne change rien à ce fichier.
+
+> ### ⏳ Reste à câbler
+> - **`PlayerFOV` ne vient pas de `SG_Settings`** (qui n'existe pas, J24) : il est initialisé à
+>   `FOV_Base` sur le CDO, ce que `§2.1` autorise explicitement (« `FOV_Base` n'est que la valeur
+>   par défaut de `PlayerFOV` »). Le dispatcher `OnSettingsApplied` reste **à brancher** sur la
+>   variable `PlayerFOV` du camera manager — et sur rien d'autre.
+> - **L'accélération temporaire de l'interp de descente sur `OnSpeedPenaltyApplied`** (§9, « ×3
+>   pendant 0.3 s ») **n'est pas implémentée.** Seule l'asymétrie permanente
+>   (`FOV_InterpDownScale`) l'est.
+> - **Les clés de `CF_FOVBySpeed` sont saisies à la main** (aucune factory de `CurveFloat`,
+>   `12_PIEGES §5.114`). Valeurs dans `07_TUNING §16`.
+> - **Aucun commentaire n'a pu être posé dans le graphe** : l'outillage MCP ne sait pas créer de
+>   `EdGraphNode_Comment` (`12_PIEGES §5.115`). La justification du Tick vit donc ici, et le texte
+>   à coller dans le graphe est dans le journal du J14.
 
 ---
 
@@ -188,6 +258,26 @@ définit l'*intensité*. Toutes les valeurs du tableau sont **`[À CALIBRER]`** 
 
 Les amplitudes de **location** ci-dessus (≤ 8 uu, ≤ 4 uu sur une action du joueur) sont la limite chiffrée
 retenue par `SPEC_VFX §4.2` : une translation faible est autorisée, une translation ample ne l'est pas.
+
+> **État d'implémentation (J14, 2026-08-22)** — seul **`CS_TakeDamage`** existe
+> (`Content/OVERDRIVE/Player/Blueprints/Shakes/`). Les quatre autres `CS_*` restent à créer.
+> Ce tableau ne donne ni le **blend-in**, ni les **fréquences de translation**, ni le comportement
+> d'**anti-cumul en l'absence de `BP_PlayerCameraManager`** : les trois ont dû être tranchés pour
+> livrer l'asset, et le sont **dans `07_TUNING §16`, sous-section « Forme de l'asset `CS_TakeDamage` »**,
+> avec leur justification. Les quatre `CS_*` restants devront trancher les mêmes points.
+>
+> ⚠️ **L'anti-cumul de ce tableau (« un shake par catégorie », `ActiveShake_<Cat>`) n'est PAS
+> implémenté.** `CS_TakeDamage` porte à la place `bSingleInstance = true`, qui produit le même
+> résultat pour la catégorie `Damage` (un seul shake dedans).
+> **Mise à jour du 2026-08-22** : `BP_PlayerCameraManager` **existe désormais** (§2.3) — il ne
+> porte que le FOV. L'obstacle n'est donc plus l'absence du Blueprint mais le fait que les
+> **4 autres `CS_*` n'existent pas** : tant qu'il n'y a qu'un shake dans tout le jeu, un anti-cumul
+> par catégorie n'a rien à arbitrer. À implémenter **avec le 2ᵉ shake**, pas avant, et retirer
+> `bSingleInstance` ce jour-là.
+>
+> ⚠️ **`ShakeScale` du `SG_Settings` n'est pas encore appliqué** — `SG_Settings` n'existe pas.
+> Le `Scale` passé au `StartCameraShake` est aujourd'hui `ShakeTakeDamage` (variable
+> `Instance Editable` sur `BP_PlayerCharacter`, `07_TUNING §16`) et **rien d'autre**.
 
 **Règles anti-cumul et priorité** — sans elles, un multikill melee pendant une collision produit une
 bouillie injouable. Elles complètent le plafond de **2 shakes actifs maximum** (`SPEC_VFX §4.2`).
@@ -321,6 +411,24 @@ Le budget global est de **8 blendables**, **`PP_Posterize`** (le cel-shading de 
 Point clé de cet ordre : **la posterisation s'applique AVANT tous les effets de vitesse**. Posteriser après
 les speed lines quantifierait les traits eux-mêmes et les ferait clignoter d'une frame à l'autre.
 
+> ### ✅ État J14 (2026-08-22) — 1 blendable sur 8 est posé
+>
+> **`PP_SpeedLines` existe et est enregistré** (`Content/OVERDRIVE/Art/PostProcess/PP_SpeedLines`),
+> `After Tonemapping`, priorité `50`. Les contraintes non négociables de ce §7.1 sont **toutes**
+> respectées et vérifiables dans l'asset : couleur `OD_Navy_Ink` (`LineColor`, valeur **linéaire**,
+> `07_TUNING §16`), composition **`Multiply`** (`SceneColor × Lerp(blanc, LineColor, masque)`),
+> traits **radiaux depuis le centre**, **zone centrale transparente** (`CenterRadius = 0.25`),
+> intensité pilotée par `MPC_Global.PlayerSpeed01`.
+>
+> ⚠️ **Le porteur du blendable n'est pas littéralement le camera manager** : `APlayerCameraManager`
+> n'expose aucune API de blendable au Blueprint en UE 5.8. `BP_PlayerCameraManager` **possède** la
+> liste (variables + `RegisterBlendables()`) et l'**enregistre sur le `CameraComponent` du joueur**.
+> Le raisonnement complet et le patron à suivre pour les 7 autres : `SPEC_VFX §3.2`.
+> Aucun `PostProcessVolume` n'a été touché.
+>
+> ❌ **Personne n'a encore vu les traits.** Le seul outil de capture disponible ne rend pas la vue de
+> jeu (`12_PIEGES §5.117`). Densité, finesse et opacité sont à juger manche en main.
+
 **Matériaux d'environnement** : `PlayerSpeed01`, `StyleMultiplier01`, `HeatRatio` et `OverheatActive` sont
 lisibles par **tous** les matériaux du niveau (`SPEC_ART_DIRECTION`) — pulsation des bandes
 `OD_Red_Traversal` des surfaces de wall ride sur la vitesse, intensité de la signalétique
@@ -362,10 +470,44 @@ hiérarchisé en conséquence.
 | Dégât (PV) | Effet |
 |---|---|
 | Shake | `CS_TakeDamage` × `Shake_TakeDamage` (§5). |
-| Flash écran | **Assombrissement** teinté **`OD_Red_Danger`** plein écran, blend **`Multiply`**, alpha 0.25 `[À CALIBRER]`, 0.08 s, fondu 0.15 s. Court : un flash long masque le danger suivant. **Ce n'est plus un flash additif** : sur une ville blanche, ajouter du rouge donne du rose pâle, c'est-à-dire rien. On retire de la lumière, on n'en ajoute pas (§7.1). |
+| Flash écran | **Assombrissement** teinté **`OD_Red_Danger`** plein écran, blend **`Multiply`**, alpha 0.25 `[À CALIBRER]`, 0.08 s, fondu 0.15 s. Court : un flash long masque le danger suivant. **Ce n'est plus un flash additif** : sur une ville blanche, ajouter du rouge donne du rose pâle, c'est-à-dire rien. On retire de la lumière, on n'en ajoute pas (§7.1). **→ Implémenté en widget UMG, pas en post-process : voir l'encadré ci-dessous.** |
 | Vignette de dégât | Teinte **`OD_Red_Danger`**. `MPC_Global.DamageVignette` monte à `1 - HealthRatio`, donc **permanente et proportionnelle** en dessous de 50 % de PV. Combinée à la vignette de vitesse (`OD_Navy_Deep`, §7) par `max()`, jamais par addition (sinon écran noir à haute vitesse et bas HP). Les deux teintes sont lerpées par `DamageFlash01` **dans le matériau** (`SPEC_VFX §3.2`). |
 | Directionnel | `WBP_DamageIndicator` (`SPEC_UI_HUD §3.10`) — la caméra ne fait **aucun** kick directionnel : déplacer la vue vers/contre l'attaquant casserait la visée du joueur. Le feedback directionnel est 100 % UI. |
 | Audio | Impact + acouphène court proportionnel au dégât. |
+
+> ### ⚠️ Déviation assumée (J14, 2026-08-22) — le flash de dégât est un **widget UMG**, pas un blendable
+>
+> **Ce qui est livré** : `WBP_DamageFlash` (`Content/OVERDRIVE/UI/HUD/`), un `Image` plein écran teinté
+> `OD_Red_Danger` (valeur **linéaire**, `07_TUNING §16`), porté par `PC_Overdrive` comme les autres
+> widgets de HUD, déclenché par `PC_Overdrive.NotifyPlayerDamaged()`.
+> Le fondu est piloté par le **`Tick` du widget** — patron déjà tranché au J11 (`D66`, `WBP_Hitmarker`),
+> recopié tel quel plutôt que réinventé.
+>
+> **Pourquoi cette déviation** :
+> 1. **Coût.** Un blendable de plus consomme une des **8 places** du budget de `SPEC_VFX §3.2`, et
+>    coûte une passe plein écran **en permanence**, pour un effet visible 0.23 s par encaissement.
+>    Un widget collapsé ne coûte **rien** quand il ne joue pas.
+> 2. **Dépendance.** Les blendables de cette spec sont portés par **`BP_PlayerCameraManager`**, qui
+>    **n'existe pas encore** (planifié plus loin dans le J14). Attendre l'aurait rendu non livrable.
+> 3. **Le contrat visuel est tenu.** UMG n'a pas de blend `Multiply` contre le backbuffer, mais
+>    `SPEC §7.1` autorise explicitement l'alternative : *« blend `Multiply` **ou** `Alpha Blend` avec
+>    une couleur foncée, jamais `Add` »*. `OD_Red_Danger` a une **luminance linéaire de 0.134** : tout
+>    pixel plus clair qu'elle — donc toute la ville blanche et tout le ciel — est **assombri**.
+>    **L'écran ne s'éclaircit jamais.**
+>
+> **Ce que la déviation coûte** :
+> - Sur une zone déjà **plus sombre que 0.134** (une ombre portée profonde), le voile éclaircit
+>   légèrement le canal rouge au lieu d'assombrir. Cas marginal, même famille que la réserve déjà
+>   admise pour les speed lines en §7.1.
+> - Le flash est posé à **`ZOrder = −10`**, donc **sous tout le HUD** : c'est ce qui le fait se
+>   comporter comme un post-process (qui teinte la scène, pas les widgets). Le HUD reste net.
+> - La combinaison `max()` avec la vignette de vitesse **dans le matériau** (§7) n'existe pas ici :
+>   le widget et le futur `PP_Vignette` s'additionneront visuellement.
+>
+> **Condition de sortie** : le jour où `BP_PlayerCameraManager` porte `PP_Vignette`, le flash de
+> dégât doit **migrer dedans** (scalaire `DamageFlash01` de `MPC_Global`) et `WBP_DamageFlash` être
+> supprimé — sinon les deux effets rouges se cumuleront. **À ne pas oublier : cette ligne est la seule
+> trace de la dette.**
 
 **PERTE DE VITESSE — le feedback le plus important.** Déclenché par
 **`BPC_MovementState.OnSpeedPenaltyApplied(OldSpeed, NewSpeed, Percent, Reason)`** (D12 — signature

@@ -79,8 +79,13 @@ class Timeline:
 
 
 # Les dB de SPEC_AUDIO §2.1 — sans eux on juge un faux mix.
+#
+# ⚠️ J14e : S_Jump porte desormais -5 dB DANS l'echantillon (cf. le champ
+# `gain` de `_e` dans overdrive_sfx.py, faute de SCL_* pour le porter). Son
+# entree ici passe donc de -8 a -3, sinon l'ecart serait compte DEUX fois et
+# le montage ferait entendre un saut a -13 dB que le jeu ne joue pas.
 DB_MOVE = {
-    "jump": -8, "land_light": -10, "land_heavy": -4, "dash": -3,
+    "jump": -3, "land_light": -10, "land_heavy": -4, "dash": -3,
     "dash_ready": -14, "slide_start": -6, "slide_loop": -9, "slide_end": -10,
     "wallride_enter": -6, "wallride_loop": -7, "walljump": -4,
 }

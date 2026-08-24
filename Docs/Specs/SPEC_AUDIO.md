@@ -70,6 +70,43 @@
 > chaleur, ennemis) : *« à part ça on est good »*. Les deux curseurs immédiats restent
 > `Audio_PitchVariance` et `Audio_MovementVolume` (`07_TUNING §16`), mais ils ne corrigeront pas le
 > timbre — il faut regénérer.
+>
+> #### ✅ Resynthétisés au J14e (2026-08-23) — **en attente de l'oreille de Louis**
+>
+> Les deux échantillons ont été refaits dans `overdrive_sfx.py`. **Aucune écoute** : ce qui suit est
+> mesuré par `analyze.py`, et aucune de ces colonnes ne dit qu'un son est bon (R8).
+>
+> | Mesure | `S_Jump_01` avant | après | Pourquoi |
+> |---|---|---|---|
+> | centroïde | 2166 Hz | **1167 Hz** | « aigu ». `S_Land_Light`, validé, est à 780 Hz. Balayage 1600→700 Hz devenu 980→330 Hz |
+> | énergie > 4 kHz | 11.8 % | **4.1 %** | idem |
+> | montée à −6 dB | 0.4 ms | **11.7 ms** | « sec ». **La rampe d'attaque existait déjà (8 ms) — c'est `trim` qui la mangeait**, parce qu'elle passe sous −60 dBFS de la crête. `trim_out=False` dans le catalogue, attaque portée à 24 ms. `S_Slide_Start`, validé, monte en 10.1 ms |
+> | crête | −3.4 dBFS | **−8.5 dBFS** | « trop fort ». Voir l'encadré sur le champ `gain` ci-dessous |
+>
+> | Mesure | `S_WallRide_Enter_01` avant | après | Pourquoi |
+> |---|---|---|---|
+> | centroïde | 2714 Hz | **1822 Hz** | Le son était un claquement métallique sec et rien d'autre. `S_WallRide_Loop` est à **1965 Hz** : l'accroche vit maintenant dans la bande de la boucle qu'elle annonce |
+> | facteur de crête | 20.0 dB | **16.2 dB** | Le transitoire écrasait tout le reste |
+> | énergie > 4 kHz | 17.3 % | **9.8 %** | Moins de ferraille, plus de matière |
+> | durée | 179 ms | **220 ms** | Il faut de la place pour la couche de frottement |
+>
+> **Ce qui a réellement changé sur `S_WallRide_Enter`, et pourquoi.** Le son ne raconte plus un
+> impact mais **un contact qui dure**. Quatre couches : `clack` (contact, descendu de 1800–8000 à
+> 700–4500 Hz et ramené de 1.35 à 0.90) · `body` (le poids du corps, sweep 260→150 Hz — **nouveau**) ·
+> `res` (partiels inharmoniques descendus à 430/640/950/1380 Hz avec des `tau` 2 à 3× plus longs :
+> du béton, pas du métal) · **`scuff`** (**nouveau** — frottement qui *monte* sur 45 ms après
+> l'impact, résonné sur **980 et 1520 Hz, c'est-à-dire les pics exacts de `S_WallRide_Loop`**).
+> C'est cette dernière couche qui porte l'information « je suis accroché » : le one-shot **se résout
+> dans le timbre de la boucle** qui démarre au même instant.
+>
+> **Le champ `gain` du catalogue de synthèse — décision J14e.** `SPEC_AUDIO §7` impose de normaliser
+> tout échantillon à −3 dBFS, et la colonne « dB » de §2 est censée vivre dans la Sound Class. Or
+> **aucune `SCL_*` n'existe** (§9, la livraison S1 d'infra mix n'a pas eu lieu) : il n'y a donc
+> aujourd'hui **aucun porteur** pour cet écart, et tous les sons se jouent au même niveau. `_e()`
+> accepte désormais un `gain` appliqué après normalisation, calculé comme
+> `dB_du_son − dB_du_son_le_plus_fort_de_sa_famille`. Pour `S_Jump` : `−8 − (−3)` = **−5 dB**.
+> ⚠️ **Le jour où les `SCL_*` arrivent, ces gains repassent à 0** — deux porteurs du même écart
+> seraient exactement la « double vérité » que R3 interdit. C'est écrit dans la docstring de `_e()`.
 
 | Asset | Déclencheur | Description sonore | Durée | Var. | Sp. | dB | Prio |
 |---|---|---|---|---|---|---|---|
@@ -501,6 +538,48 @@ Outils gratuits : **Audacity** · **Bfxr / jsfxr / ChipTone** (générateurs 8-b
 > **Pas encore câblé** : les 4 **boucles** (`S_Slide_Loop`, `S_WallRide_Loop`, `S_Wind_Loop` ×2),
 > qui exigent un `AudioComponent` persistant avec fondus (`§8.3 r4`) → J14 ; et `S_Dash_Ready`,
 > faute de dispatcher de rechargement de charge sur `BPC_Dash`.
+
+> **§8.2b — les 4 boucles et `S_Dash_Ready`, état réel au 2026-08-23 (J14e). Ce paragraphe fait foi
+> et remplace le pseudo-code de §5 tant que `MS_Wind_Speed` n'existe pas.**
+>
+> **Tout vit dans `BPC_PlayerAudio`.** Les 4 `AudioComponent` sont créés au `BeginPlay` du composant
+> par `CreateSound2D(bAutoDestroy = false)` — **`Create`, pas `Spawn`** : `SpawnSound2D` démarre la
+> lecture immédiatement, or les boucles de slide et de wall ride doivent être **muettes jusqu'à leur
+> fondu**. Les deux couches de vent, elles, sont `Play()`ées tout de suite à volume 0 et ne
+> s'arrêtent plus jamais (`§5` : « 1 seule instance, vit toute la run »).
+>
+> | Fonction | Rôle | Nœuds |
+> |---|---|---|
+> | `InitLoops()` | 4 × `CreateSound2D` → 4 variables `AudioComponent`, puis `Play` des 2 couches de vent | 20 |
+> | `FadeLoopIn(Comp, Volume)` / `FadeLoopOut(Comp)` | `IsValid` + `FadeIn` / `FadeOut` — **le seul endroit** où un fondu est écrit | 6 / 4 |
+> | `StartSlideLoop` / `StopSlideLoop` / `StartWallRideLoop` / `StopWallRideLoop` | enveloppes nommées, appelées par les `Play*` existantes | 4 / 3 / 4 / 3 |
+> | `UpdateWind(Speed)` | volume des 2 couches, formules dans `07_TUNING §16` | 20 |
+> | `KillLoop(Comp)` / `StopLoops()` | `Stop` + `DestroyComponent` des 4, sur `EventEndPlay` — `§8.3 r5`, aucune boucle orpheline | 4 / 9 |
+> | `PlayDashReady()` | `PlayRandom2D(SFXDashReady, Audio_MovementVolume)` | 4 |
+>
+> **Déclenchement — aucune nouvelle route dans `BP_PlayerCharacter` pour le slide et le wall ride.**
+> `StartSlideLoop` / `StopSlideLoop` / `StartWallRideLoop` sont appelées **depuis l'intérieur** de
+> `PlaySlideStart` / `PlaySlideEnd` / `PlayWallRideEnter`, qui étaient déjà branchées au bon endroit
+> depuis le J11 (4 → 5 nœuds chacune). Un son d'entrée et sa boucle sont le **même événement** : les
+> router deux fois, c'est se garantir un jour où l'un part sans l'autre.
+> Trois routes seulement ont été ajoutées à `BP_PlayerCharacter:EventGraph` (66 → 74 nœuds) :
+>
+> | Source | Cible | Pourquoi là |
+> |---|---|---|
+> | `BPC_MovementState.OnSpeedChanged(NewSpeed)` | `PlayerAudio.UpdateWind(NewSpeed)` | dispatcher **existant** : `BPC_MovementState` n'est pas modifié |
+> | `BPC_Dash.OnDashRecharged` | `PlayerAudio.PlayDashReady()` | dispatcher **neuf**, cf. `07_TUNING §16` |
+> | `Switch(OldState) → WallRiding` | `PlayerAudio.StopWallRideLoop()` | `BPC_WallRide` n'expose **pas** de `OnWallRideEnded`. Le switch sur l'ancien état existait déjà (il portait `PlaySlideEnd`) : la sortie de wall ride s'y branche sans créer de dispatcher |
+>
+> **Les 4 `SoundWave` de boucle avaient `bLooping = false`.** Posé à `true` sur les quatre assets.
+> Sans ça les « boucles » jouaient 2 ou 3 secondes puis se taisaient — un échec **silencieux** de la
+> famille `12_PIEGES §6.24`, invisible dans tout graphe Blueprint.
+>
+> **Divergence assumée avec §5** : la spec fait pousser `Speed01` par le timer 20 Hz de
+> `BPC_MovementState` vers un paramètre de MetaSound. Aucun MetaSound n'existe et aucun outil MCP
+> n'en crée. Le volume est donc piloté par `SetVolumeMultiplier` depuis le dispatcher
+> **`OnSpeedChanged`**, qui ne diffuse que si la vitesse a changé de plus de `SpeedBroadcastMinDelta`.
+> Le jour où `MS_Wind_Speed` arrive, c'est `UpdateWind` — **une seule fonction** — qui remplace son
+> `SetVolumeMultiplier` par un `SetFloatParameter`. Rien d'autre ne bouge.
 
 ### 8.3 Anti-spam et pooling
 
