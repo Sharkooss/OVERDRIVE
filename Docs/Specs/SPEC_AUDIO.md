@@ -119,7 +119,29 @@
 | `S_Slide_Loop` | pendant `Sliding` | boucle de bruit filtré band-pass ~1.2 kHz, seamless | boucle | 1 | 2D | −9 | **P0** |
 | `S_Slide_End` | sortie de slide | queue descendante, decay 250 ms | 250 ms | 2 | 2D | −10 | **P0** |
 | `S_WallRide_Loop` | pendant `WallRiding` (via `MS_WallRide`) | frottement métallique tonal, résonance qui **monte** à l'approche de `WallRide_MaxDuration` | boucle | 1 | 2D | −7 | **P0** |
-| `S_WallRide_Enter` | accroche au mur | claquement + résonance | 180 ms | 2 | 2D | −6 | **P0** ⚠️ **à resynthétiser** — cf. encadré §5 |
+| ~~`S_WallRide_Enter`~~ | accroche au mur | **réutilise `S_Land_Light` ×3** | — | 3 | 2D | −6 | **P0 ✅ RÉGLÉ le 2026-08-24 — voir l'encadré ci-dessous** |
+
+> ### 🔁 `S_WallRide_Enter` est ABANDONNÉ au profit de `S_Land_Light`
+>
+> **Décision de Louis, manche en main le 2026-08-24**, après **deux** resynthèses ratées
+> (J11 puis J14e) : *« le wall enter n'est toujours pas bon. J'aimerais que tu remplaces le son de
+> wall enter par `S_Land_Light` 1/2/3. Le son fit bien avec ça, le son sera utilisé deux fois,
+> on s'en fout. »*
+>
+> `BPC_PlayerAudio.SFX_WallRideEnter` pointe désormais sur **`S_Land_Light_01/02/03`**.
+> Les assets `S_WallRide_Enter_01/02` **existent toujours** mais ne sont plus référencés par
+> personne — ils ne sont pas supprimés, pour que la décision reste réversible en une ligne.
+>
+> **Pourquoi c'était la bonne réponse, et pourquoi je ne l'avais pas trouvée.** Les deux
+> resynthèses ont cherché à *fabriquer* un son de contact, en visant « la matière du mur ».
+> Or un son de contact avec une surface **existait déjà et était validé** : l'atterrissage léger.
+> Le wall ride, c'est un atterrissage — sur un mur. J'ai passé deux passes à synthétiser ce que
+> la banque contenait déjà.
+>
+> **La règle qui en sort** : avant de resynthétiser un échantillon refusé, chercher si un son
+> **déjà validé** raconte le même geste physique. Un son réutilisé et validé vaut mieux qu'un son
+> unique et raté — la duplication sonore n'est un défaut que si elle s'entend, et ici deux gestes
+> qui se ressemblent *doivent* se ressembler.
 | `S_WallJump` | wall jump | impact + whoosh, plus aigu que `S_Jump` | 220 ms | 2 | 2D | −4 | **P0** |
 | `S_BHop_Perfect` | hop dans `BHop_PerfectWindow` | **note musicale** courte, montante à chaque hop chaîné (jusqu'à 5 degrés) | 120 ms | 5 (pitchés) | 2D | −8 | **P0** |
 | `S_Wind_Loop` | via `MS_Wind_Speed`, toujours actif | bruit rose filtré, stéréo large | boucle | 2 couches | 2D | variable | **P0** |
