@@ -1846,12 +1846,41 @@ Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué · `[
         continuité X et Y au pas de 200 → **0 gap rebouché, 0 trou** · 3 pièges neufs
         (`12_PIEGES §5.158`–`§5.160`).
 - [ ] **Test** : le tutoriel apprend le jeu sans jamais bloquer — **pour Louis** (`R8`)
-- [ ] `BP_Enemy_Tank` + `DA_Enemy_Tank` — **reporté au J18.** Rien n'existe côté Blueprint
-      (`SK_Enemy_Tank`, `PHYS_Enemy_Tank` et 5 animations seulement) et `§7` donne **L1 = Grunts
-      uniquement**, le Tank apparaissant en **L3**. Construire un ennemi de L3 avant que le L1 ne
-      soit joué serait l'inverse de `R4`.
+- [x] **`BP_Enemy_Tank` + `DA_Enemy_Tank`** *(2026-08-24, demandé par Louis pour clore le J17)*
+      → **Le Tank est à 90 % un DataAsset.** Architecture constatée en lisant `BP_EnemyBase` :
+        `UpdateAI` est une **FSM générique** (`Advance → Windup → Attack → Recover`) entièrement
+        pilotée par le DataAsset, `FireAttack` ne branche que sur `bAttackIsProjectile`, et
+        `BP_Enemy_Grunt`/`_Shooter` ne contiennent **aucune logique propre** — 5 overrides hérités
+        et un `EnemyData`. Les deux assets sont donc **dupliqués du Grunt** (même famille
+        corps-à-corps) puis retunés. Script : `Saved/j17_tank.py`.
+      → 📌 **Le `Slam` existait déjà sans qu'on le sache.** `TickAttack` en corps-à-corps fait un
+        `SphereTrace` de rayon `CapsuleRadius + 55` **centré sur l'ennemi** : à `CapsuleRadius = 95`
+        le Tank frappe dans un rayon de **150 uu**. C'est l'AoE de `SPEC_ENEMIES §6`, gratuite.
+      → **30/30 clés relues conformes** après écriture. Silhouette appliquée par le Construction
+        Script et **vérifiée sur l'acteur posé** : capsule `259 / 95`, mesh `SK_Enemy_Tank` à
+        l'échelle **1.44** avec offset `−259`, hitbox tête rayon 86 à `Z 316`.
+      → **Vérifié en PIE** : `MaxHealth 400`, `MaxWalkSpeed 150`, état `Dormant` hors des 3500 uu de
+        détection. Un `TEST_Tank` est posé dans `L_Sandbox_Movement` à `(0, 2500, 300)`.
+      → ⚠️ **`ArchetypeIndex` est une clé morte** — aucune fonction ne la lit (famille `D40`).
+        Renseignée à `2` par cohérence, sans illusion sur son effet.
+      → ⚠️ **`SPEC_ENEMIES §6` annonce un `StateTree ST_Enemy_Tank`. Il n'existe pas et n'est pas
+        nécessaire** : la FSM de `BP_EnemyBase` fait le travail. La spec est à corriger.
+- [ ] **Dette du Tank — trois points non faits, chacun demandant un arbitrage**
+      → **Le point faible dorsal.** `BP_EnemyBase` **n'a pas de `WeakPointHitbox`** (la spec le
+        dessine, il n'existe pas) et `PDA_EnemyData` **n'a aucune clé** pour son rayon. Ajouter la
+        clé au `PDA` par outil ne fonctionne pas (`12_PIEGES §5.161`) : c'est une saisie à la main
+        de Louis, comme les enums. Le socket `back` existe sur `SK_Enemy_Tank` mais **n'a jamais été
+        vérifié à l'œil** (`07_TUNING §13`). **Sans ce point faible, le Tank perd ce qui le rend
+        intéressant** : le contourner pour le tuer (`SPEC_ENEMIES §6`).
+      → **Les animations.** `ABP_Enemy` est partagé et ne connaît pas les 5 clips `A_Tank_*` :
+        le Tank marche avec les clips génériques. Cf. l'avertissement de `§13` sur le patinage —
+        sa marche vaut **136 uu/s** au sol contre `MoveSpeed 150`.
+      → **`AttackRange` 350 contre une AoE de 150.** Il arme son slam à 350 uu et ne touche qu'à
+        150 : il frappera souvent dans le vide. C'est peut-être voulu (on esquive en reculant),
+        mais **ça se tranche manette en main**, pas sur le papier.
+- [ ] **Test** : le Tank est un péage, pas un mur — **pour Louis** (`R8`)
 - [ ] Calibration des Grunts de `L_W1_02_Redline` — **repoussée après le score (J18)**, pour la
-      raison de `D58` : on ne tune pas un placement dont le coût n'est pas encore mesurable.
+      raison de `D75` : on ne tune pas un placement dont le coût n'est pas encore mesurable.
 
 <details><summary>État du J17 tel qu'il était planifié avant la permutation (2026-08-24)</summary>
 

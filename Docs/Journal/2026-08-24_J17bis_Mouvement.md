@@ -169,3 +169,51 @@ l'acteur, mais **uniquement en repli quand la vitesse est nulle** — c'est corr
   Si Louis s'agrippe à des murs qu'il ne voulait pas, c'est le levier.
 - **L'écartement de référence de 1000 uu** (`§17`) n'est plus traversable en un wall jump depuis
   que `AwayVelocity` vaut 700. À rejuger avec le level design de Louis.
+
+---
+
+## 4. Le Tank — et pourquoi il a coûté moins cher que prévu
+
+Louis : *« passe maintenant sur les dernières tâches du J17, y'avait le Tank à importer et tout
+câbler correctement ! »*
+
+### Lire l'architecture avant d'écrire a divisé le travail par dix
+
+`SPEC_ENEMIES §6` annonce **« Décision : StateTree `ST_Enemy_Tank` (4 états) »**. En lisant le code
+plutôt que la spec, trois faits ont changé le plan :
+
+| Ce que j'ai lu | Conséquence |
+|---|---|
+| `BP_EnemyBase.UpdateAI` est une **FSM générique** `Advance → Windup → Attack → Recover`, pilotée entièrement par le DataAsset | aucun StateTree à écrire |
+| `BP_Enemy_Grunt` et `_Shooter` n'ont **aucune logique propre** — 5 overrides hérités et un `EnemyData` | le Tank est un DataAsset, pas un Blueprint |
+| `TickAttack` en corps-à-corps fait déjà un `SphereTrace` de rayon `CapsuleRadius + 55` **centré sur l'ennemi** | **le `Slam` AoE existait déjà** : rayon **150 uu** à `CapsuleRadius = 95` |
+
+Les deux assets ont donc été **dupliqués du Grunt** — même famille corps-à-corps — puis retunés.
+Script : `Saved/j17_tank.py`.
+
+### Ce qui a été mesuré
+
+- **30/30 clés relues conformes** après écriture du DataAsset.
+- Silhouette appliquée par le Construction Script et **relevée sur l'acteur posé**, pas sur le CDO :
+  capsule `259 / 95`, mesh `SK_Enemy_Tank` échelle **1.44**, offset `−259`, hitbox tête `86 @ Z 316`.
+  Toutes conformes à la section « Silhouette du Tank » de `07_TUNING §13`, mesurée au J12bis.
+- **En PIE** : `MaxHealth 400`, `MaxWalkSpeed 150`, état `Dormant` hors des 3500 uu de détection.
+
+### Deux clés mortes de plus au registre
+
+- **`ArchetypeIndex` n'est lu par aucune fonction** de `BP_EnemyBase` — vérifié en balayant les
+  20 graphes. Famille `D40`. Renseignée à `2` par cohérence, sans illusion.
+- **`SPEC_ENEMIES §6` décrit un `WeakPointHitbox` qui n'existe pas** sur `BP_EnemyBase`, et
+  `PDA_EnemyData` n'a **aucune clé** pour son rayon — alors que `07_TUNING §13` en donne la valeur
+  mesurée (16 local, 23 en monde). La doc décrivait un système entier qui n'a jamais été construit.
+
+### Ce que le Tank n'a pas, et il faut le dire
+
+**Sans point faible dorsal, le Tank n'est pas le Tank de la spec.** `SPEC_ENEMIES §6` en fait le
+seul ennemi qui récompense le kit de mouvement — *« on tue un Tank en le contournant »*. En l'état
+c'est un sac à PV de 400 qu'on abat de face. Le blocage est concret : ajouter la clé au
+`PDA_EnemyData` par outil ne marche pas (`§5.161`), c'est une saisie à la main de Louis.
+
+Deux autres manques, moins graves : les **5 clips `A_Tank_*` ne sont pas branchés** (`ABP_Enemy` est
+partagé), et **`AttackRange` 350 contre une AoE de 150** le fera frapper dans le vide — à trancher
+manette en main, pas sur le papier.
